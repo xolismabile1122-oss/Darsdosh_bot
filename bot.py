@@ -1,5 +1,7 @@
 
-import asyncio, sqlite3, os
+import asyncio, os
+import psycopg
+from psycopg.rows import dict_row
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart
 from aiogram.types import Message, CallbackQuery, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
@@ -9,13 +11,11 @@ from aiogram.fsm.state import State, StatesGroup
 TOKEN = os.getenv("BOT_TOKEN", "BU_YERGA_TOKEN_YOZING")
 bot = Bot(TOKEN)
 dp = Dispatcher()
-db = sqlite3.connect("darsdosh.db"); db.row_factory = sqlite3.Row
+db = psycopg.connect(os.environ["DATABASE_URL"], autocommit=True, row_factory=dict_row)
 c = db.cursor()
-c.executescript("""
-CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT, sinf INTEGER, coins INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS questions(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, fan TEXT, text TEXT, status TEXT DEFAULT 'ochiq');
-CREATE TABLE IF NOT EXISTS books(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, title TEXT, author TEXT, status TEXT DEFAULT 'mavjud');
-"""); db.commit()
+c.execute("CREATE TABLE IF NOT EXISTS users(id BIGINT PRIMARY KEY, name TEXT, sinf INTEGER, coins INTEGER DEFAULT 0)")
+c.execute("CREATE TABLE IF NOT EXISTS questions(id SERIAL PRIMARY KEY, user_id BIGINT, fan TEXT, text TEXT, status TEXT DEFAULT 'ochiq')")
+c.execute("CREATE TABLE IF NOT EXISTS books(id SERIAL PRIMARY KEY, user_id BIGINT, title TEXT, author TEXT, status TEXT DEFAULT 'mavjud')")
 
 FANLAR = ["Matematika","Ingliz tili","Fizika","Kimyo","Tarix"]
 # 5 fan x 6 mavzu = 30 ta tayanch mavzu. Matnlarni keyin to'ldirib borasiz.
@@ -47,27 +47,27 @@ def fanlar_kb(prefix):
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f, callback_data=f"{prefix}:{f}")] for f in FANLAR])
 
 def coin(uid, n):
-    c.execute("UPDATE users SET coins=coins+? WHERE id=?", (n, uid)); db.commit()
+    c.execute("UPDATE users SET coins=coins+%s WHERE id=%s", (n, uid))
 
 @dp.message(CommandStart())
 async def start(m: Message, state: FSMContext):
-    u = c.execute("SELECT * FROM users WHERE id=?", (m.from_user.id,)).fetchone()
+    u = c.execute("SELECT * FROM users WHERE id=%s", (m.from_user.id,)).fetchone()
     if u:
         await m.answer(f"Qaytganingizdan xursandmiz, {u['name']}! 👋", reply_markup=menu()); return
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"{i}-sinf", callback_data=f"sinf:{i}") for i in range(5,12)]])
-    await m.answer("Assalomu alaykum! DARSDOSH botiga xush kelibsiz 🎓\nNechanchi sinfda o'qiysiz?", reply_markup=kb)
+    await m.answer("Assalomu alaykum! DARSDOSH botiga xush kelibsiz 🎓\nNechanchi sinfda o'qiysiz%s", reply_markup=kb)
 
 @dp.callback_query(F.data.startswith("sinf:"))
 async def sinf_tanla(cb: CallbackQuery):
     sinf = int(cb.data.split(":")[1])
-    c.execute("INSERT OR REPLACE INTO users(id,name,sinf,coins) VALUES(?,?,?,COALESCE((SELECT coins FROM users WHERE id=?),0))",
-              (cb.from_user.id, cb.from_user.first_name, sinf, cb.from_user.id)); db.commit()
+    c.execute("INSERT INTO users(id,name,sinf) VALUES(%s,%s,%s) ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, sinf=EXCLUDED.sinf",
+              (cb.from_user.id, cb.from_user.first_name, sinf))
     await cb.message.answer(f"{sinf}-sinf tanlandi ✅ Endi menyudan tanlang:", reply_markup=menu()); await cb.answer()
 
 # --- Tayanch mavzular ---
 @dp.message(F.text == "📚 Tayanch mavzular")
 async def tayanch(m: Message):
-    await m.answer("Qaysi fandan tayanch mavzu kerak? Har mavzu 3-5 daqiqada o'qiladi.", reply_markup=fanlar_kb("fan"))
+    await m.answer("Qaysi fandan tayanch mavzu kerak%s Har mavzu 3-5 daqiqada o'qiladi.", reply_markup=fanlar_kb("fan"))
 
 @dp.callback_query(F.data.startswith("fan:"))
 async def mavzular(cb: CallbackQuery):
@@ -90,7 +90,7 @@ async def darsdosh(m: Message):
 @dp.callback_query(F.data == "savol_ber")
 async def savol_fan(cb: CallbackQuery, state: FSMContext):
     await state.set_state(Holat.savol_fan)
-    await cb.message.answer("Savol qaysi fandan?", reply_markup=fanlar_kb("savolfan")); await cb.answer()
+    await cb.message.answer("Savol qaysi fandan%s", reply_markup=fanlar_kb("savolfan")); await cb.answer()
 
 @dp.callback_query(F.data.startswith("savolfan:"))
 async def savol_yoz(cb: CallbackQuery, state: FSMContext):
@@ -100,12 +100,12 @@ async def savol_yoz(cb: CallbackQuery, state: FSMContext):
 @dp.message(Holat.savol)
 async def savol_saqlash(m: Message, state: FSMContext):
     fan = (await state.get_data())["fan"]; await state.clear()
-    c.execute("INSERT INTO questions(user_id,fan,text) VALUES(?,?,?)", (m.from_user.id, fan, m.text)); db.commit()
+    c.execute("INSERT INTO questions(user_id,fan,text) VALUES(%s,%s,%s)", (m.from_user.id, fan, m.text))
     await m.answer("Savolingiz joylandi ✅ Tengdoshlaringiz javob beradi.", reply_markup=menu())
 
 @dp.callback_query(F.data == "savollar")
 async def savollar(cb: CallbackQuery):
-    rows = c.execute("SELECT * FROM questions WHERE status='ochiq' AND user_id!=? ORDER BY id DESC LIMIT 10", (cb.from_user.id,)).fetchall()
+    rows = c.execute("SELECT * FROM questions WHERE status='ochiq' AND user_id!=%s ORDER BY id DESC LIMIT 10", (cb.from_user.id,)).fetchall()
     if not rows:
         await cb.message.answer("Hozircha ochiq savollar yo'q. Keyinroq qarang 🙂"); await cb.answer(); return
     for q in rows:
@@ -121,10 +121,10 @@ async def javob_yoz(cb: CallbackQuery, state: FSMContext):
 @dp.message(Holat.javob)
 async def javob_saqlash(m: Message, state: FSMContext):
     qid = (await state.get_data())["qid"]; await state.clear()
-    q = c.execute("SELECT * FROM questions WHERE id=?", (qid,)).fetchone()
+    q = c.execute("SELECT * FROM questions WHERE id=%s", (qid,)).fetchone()
     if not q or q["status"] != "ochiq":
         await m.answer("Bu savolga allaqachon javob berilgan."); return
-    c.execute("UPDATE questions SET status='yopiq' WHERE id=?", (qid,)); db.commit()
+    c.execute("UPDATE questions SET status='yopiq' WHERE id=%s", (qid,))
     coin(m.from_user.id, 10)
     try: await bot.send_message(q["user_id"], f"💬 Savolingizga javob keldi:\nSavol: {q['text']}\nJavob: {m.text}")
     except: pass
@@ -150,7 +150,7 @@ async def kitob_royxat(cb: CallbackQuery):
 
 @dp.callback_query(F.data.startswith("kitob_ol:"))
 async def kitob_ol(cb: CallbackQuery):
-    b = c.execute("SELECT * FROM books WHERE id=?", (int(cb.data.split(":")[1]),)).fetchone()
+    b = c.execute("SELECT * FROM books WHERE id=%s", (int(cb.data.split(":")[1]),)).fetchone()
     if b:
         try: await bot.send_message(b["user_id"], f"📖 '{b['title']}' kitobingiz {cb.from_user.first_name}ga kerak. Almashinuvni kutubxona orqali kelishing.")
         except: pass
@@ -168,14 +168,14 @@ async def kitob_muallif(m: Message, state: FSMContext):
 @dp.message(Holat.kitob_muallif)
 async def kitob_saqlash(m: Message, state: FSMContext):
     title = (await state.get_data())["title"]; await state.clear()
-    c.execute("INSERT INTO books(user_id,title,author) VALUES(?,?,?)", (m.from_user.id, title, m.text)); db.commit()
+    c.execute("INSERT INTO books(user_id,title,author) VALUES(%s,%s,%s)", (m.from_user.id, title, m.text))
     coin(m.from_user.id, 5)
     await m.answer("Kitob katalogga qo'shildi ✅ +5 koin 🪙", reply_markup=menu())
 
 # --- Koin va reyting ---
 @dp.message(F.text == "🪙 Mening koinlarim va reyting")
 async def koinlar(m: Message):
-    u = c.execute("SELECT * FROM users WHERE id=?", (m.from_user.id,)).fetchone()
+    u = c.execute("SELECT * FROM users WHERE id=%s", (m.from_user.id,)).fetchone()
     top = c.execute("SELECT name,sinf,coins FROM users ORDER BY coins DESC LIMIT 10").fetchall()
     txt = f"🪙 Sizning koinlaringiz: {u['coins'] if u else 0}\n\n🏆 Reyting:\n"
     txt += "\n".join(f"{i+1}. {t['name']} ({t['sinf']}-sinf) — {t['coins']} koin" for i,t in enumerate(top)) or "Hali hech kim yo'q"
@@ -185,7 +185,7 @@ async def koinlar(m: Message):
 # --- Profil ---
 @dp.message(F.text == "👤 Profilim")
 async def profil(m: Message):
-    u = c.execute("SELECT * FROM users WHERE id=?", (m.from_user.id,)).fetchone()
+    u = c.execute("SELECT * FROM users WHERE id=%s", (m.from_user.id,)).fetchone()
     if not u: await m.answer("Avval /start bosing."); return
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Sinfni o'zgartirish", callback_data="sinf_ozgartir")]])
     await m.answer(f"👤 {u['name']}\n🎓 {u['sinf']}-sinf\n🪙 {u['coins']} koin", reply_markup=kb)
@@ -193,7 +193,7 @@ async def profil(m: Message):
 @dp.callback_query(F.data == "sinf_ozgartir")
 async def sinf_ozgartir(cb: CallbackQuery):
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"{i}-sinf", callback_data=f"sinf:{i}") for i in range(5,12)]])
-    await cb.message.answer("Nechanchi sinfdasiz?", reply_markup=kb); await cb.answer()
+    await cb.message.answer("Nechanchi sinfdasiz%s", reply_markup=kb); await cb.answer()
 
 # --- Render uchun webhook rejimi ---
 from aiohttp import web
