@@ -62,8 +62,9 @@ class Holat(StatesGroup):
 def menu():
     return ReplyKeyboardMarkup(keyboard=[
         [KeyboardButton(text="📚 Tayanch mavzular"), KeyboardButton(text="🤝 Darsdosh (savol-javob)")],
+        [KeyboardButton(text="🤖 AI yordamchi"), KeyboardButton(text="🎯 Test / Quiz")],
         [KeyboardButton(text="📖 Kitoblar katalogi"), KeyboardButton(text="🪙 Mening koinlarim va reyting")],
-        [KeyboardButton(text="👤 Profilim")]], resize_keyboard=True)
+        [KeyboardButton(text="👤 Profilim"), KeyboardButton(text="❌ Amalni bekor qilish")]], resize_keyboard=True)
 
 def fanlar_kb(prefix):
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f, callback_data=f"{prefix}:{f}")] for f in FANLAR])
@@ -125,7 +126,7 @@ async def savol_yoz(cb: CallbackQuery, state: FSMContext):
     await state.update_data(fan=cb.data.split(":",1)[1]); await state.set_state(Holat.savol)
     await cb.message.answer("Savolingizni yozib yuboring:"); await cb.answer()
 
-@dp.message(Holat.savol)
+@dp.message(Holat.savol, F.text, ~F.text.startswith("/"), F.text != "❌ Amalni bekor qilish")
 async def savol_saqlash(m: Message, state: FSMContext):
     fan = (await state.get_data())["fan"]; await state.clear()
     c.execute("INSERT INTO questions(user_id,fan,text) VALUES(%s,%s,%s)", (m.from_user.id, fan, m.text))
@@ -146,7 +147,7 @@ async def javob_yoz(cb: CallbackQuery, state: FSMContext):
     await state.update_data(qid=int(cb.data.split(":")[1])); await state.set_state(Holat.javob)
     await cb.message.answer("Javobingizni yozing:"); await cb.answer()
 
-@dp.message(Holat.javob)
+@dp.message(Holat.javob, F.text, ~F.text.startswith("/"), F.text != "❌ Amalni bekor qilish")
 async def javob_saqlash(m: Message, state: FSMContext):
     qid = (await state.get_data())["qid"]; await state.clear()
     q = c.execute("SELECT * FROM questions WHERE id=%s", (qid,)).fetchone()
@@ -222,12 +223,12 @@ async def kitob_yoq(cb: CallbackQuery):
 async def kitob_qosh(cb: CallbackQuery, state: FSMContext):
     await state.set_state(Holat.kitob_nomi); await cb.message.answer("Kitob nomini yozing:"); await cb.answer()
 
-@dp.message(Holat.kitob_nomi)
+@dp.message(Holat.kitob_nomi, F.text, ~F.text.startswith("/"), F.text != "❌ Amalni bekor qilish")
 async def kitob_muallif(m: Message, state: FSMContext):
     await state.update_data(title=m.text); await state.set_state(Holat.kitob_muallif)
     await m.answer("Muallifini yozing:")
 
-@dp.message(Holat.kitob_muallif)
+@dp.message(Holat.kitob_muallif, F.text, ~F.text.startswith("/"), F.text != "❌ Amalni bekor qilish")
 async def kitob_saqlash(m: Message, state: FSMContext):
     title = (await state.get_data())["title"]; await state.clear()
     bor=c.execute("SELECT id FROM books WHERE user_id=%s AND lower(title)=lower(%s)",(m.from_user.id,title)).fetchone()
@@ -455,7 +456,7 @@ async def darslik_boshla(msg: Message, state: FSMContext):
     await state.set_state(DarslikState.havola)
     await msg.answer("📕 Darslik qo'shamiz.\nGoogle Drive havolasini yuboring (kirish 'havolaga ega har kim' bo'lishi kerak):")
 
-@dp.message(DarslikState.havola)
+@dp.message(DarslikState.havola, F.text, ~F.text.startswith("/"), F.text != "❌ Amalni bekor qilish")
 async def darslik_havola(msg: Message, state: FSMContext):
     m=_re.search(r"/d/([\w-]+)", msg.text or "")
     if not m:
@@ -464,7 +465,7 @@ async def darslik_havola(msg: Message, state: FSMContext):
     await state.set_state(DarslikState.sinf)
     await msg.answer("Nechanchi sinf darsligi? Raqam yozing (6-11):")
 
-@dp.message(DarslikState.sinf)
+@dp.message(DarslikState.sinf, F.text, ~F.text.startswith("/"), F.text != "❌ Amalni bekor qilish")
 async def darslik_sinf(msg: Message, state: FSMContext):
     if not (msg.text or "").strip().isdigit():
         await msg.answer("Raqam yozing, masalan 11"); return
@@ -472,7 +473,7 @@ async def darslik_sinf(msg: Message, state: FSMContext):
     await state.set_state(DarslikState.fan)
     await msg.answer("Fan nomi? Masalan: Matematika")
 
-@dp.message(DarslikState.fan)
+@dp.message(DarslikState.fan, F.text, ~F.text.startswith("/"), F.text != "❌ Amalni bekor qilish")
 async def darslik_fan(msg: Message, state: FSMContext):
     data=await state.get_data(); await state.clear()
     fan=(msg.text or "").strip()[:50]
@@ -829,7 +830,7 @@ BUYRUQLAR = [
     BotCommand(command="natijalar", description="Test natijalarim"),
     BotCommand(command="reyting", description="Koinlar va reyting"),
     BotCommand(command="profil", description="Profilim"),
-    BotCommand(command="bekor", description="Boshlangan ishni bekor qilish"),
+    BotCommand(command="bekor", description="Amalni bekor qilish, menyuga qaytish"),
 ]
 
 class AiHolat(StatesGroup):
@@ -838,7 +839,7 @@ class QidirHolat(StatesGroup):
     matn = State()
 
 MENU_MATNLAR = {"📚 Tayanch mavzular","🤝 Darsdosh (savol-javob)","📖 Kitoblar katalogi",
-                "🪙 Mening koinlarim va reyting","👤 Profilim"}
+                "🪙 Mening koinlarim va reyting","👤 Profilim","🤖 AI yordamchi","🎯 Test / Quiz","❌ Amalni bekor qilish"}
 
 async def gemini_sora(prompt, max_token=2048):
     kalit = os.getenv("GEMINI_API_KEY", "")
@@ -894,10 +895,29 @@ async def cmd_reyting(m: Message): await koinlar(m)
 @dp.message(Command("profil"))
 async def cmd_profil(m: Message): await profil(m)
 
+AMAL_NOMLARI = {
+    "Holat:savol_fan": "savol berish", "Holat:savol": "savol yozish",
+    "Holat:javob": "javob yozish", "Holat:kitob_nomi": "kitob qo'shish",
+    "Holat:kitob_muallif": "kitob qo'shish", "Holat:sinf": "sinf tanlash",
+    "AiHolat:suhbat": "AI suhbat", "QidirHolat:matn": "mavzu qidirish",
+    "BotTestHolat:yechish": "test yechish",
+    "DarslikState:havola": "darslik yuklash", "DarslikState:sinf": "darslik yuklash",
+    "DarslikState:fan": "darslik yuklash",
+}
+
 @dp.message(Command("bekor"))
+@dp.message(F.text == "❌ Amalni bekor qilish")
 async def cmd_bekor(m: Message, state: FSMContext):
+    holat = await state.get_state()
     await state.clear()
-    await m.answer("Bekor qilindi ✅", reply_markup=menu())
+    if holat:
+        nom = AMAL_NOMLARI.get(holat, "joriy amal")
+        await m.answer(f"❌ {nom.capitalize()} bekor qilindi.\n"
+                       "Saqlangan ma'lumotlaringiz joyida qoldi, faqat shu amal to'xtadi.",
+                       reply_markup=menu())
+    else:
+        await m.answer("Hozir bajarilayotgan amal yo'q. Asosiy menyudasiz 👇",
+                       reply_markup=menu())
 
 @dp.message(Command("natijalar"))
 async def cmd_natijalar(m: Message):
@@ -1003,6 +1023,41 @@ async def ai_bot_xabar(m: Message, state: FSMContext):
                                         data.get("chat_id"))
     await state.update_data(chat_id=chat_id)
     await m.answer(javob[:4000])
+
+
+@dp.message(F.text == "🤖 AI yordamchi")
+async def tugma_ai(m: Message, state: FSMContext):
+    await cmd_ai(m, state)
+
+@dp.message(F.text == "🎯 Test / Quiz")
+async def tugma_test(m: Message):
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎯 Fan bo'yicha test", callback_data="tugma_test")],
+        [InlineKeyboardButton(text="🎲 Aralash quiz (5 savol)", callback_data="tugma_quiz")],
+        [InlineKeyboardButton(text="📈 Natijalarim", callback_data="tugma_natija")]])
+    await m.answer("Qaysi birini ishlaymiz? 🎯\n\n🎮 O'yinlar va AI test ilova ichida: /start → Ilovani ochish",
+                   reply_markup=kb)
+
+@dp.callback_query(F.data == "tugma_test")
+async def cb_tugma_test(cb: CallbackQuery):
+    await cb.answer(); await cmd_test(cb.message)
+
+@dp.callback_query(F.data == "tugma_quiz")
+async def cb_tugma_quiz(cb: CallbackQuery, state: FSMContext):
+    await cb.answer(); await cmd_quiz(cb.message, state)
+
+@dp.callback_query(F.data == "tugma_natija")
+async def cb_tugma_natija(cb: CallbackQuery):
+    await cb.answer()
+    rows = c.execute("SELECT fan,mavzu,togri,jami FROM results WHERE user_id=%s ORDER BY sana DESC LIMIT 10",
+                     (cb.from_user.id,)).fetchall()
+    if not rows:
+        await cb.message.answer("Hali test ishlamadingiz. 🎯 tugmasidan boshlang"); return
+    jami = sum(r["jami"] for r in rows); togri = sum(r["togri"] for r in rows)
+    txt = "📈 <b>Natijalarim</b>\n\n" + "\n".join(
+        f"• {r['fan']} · {r['mavzu']} — <b>{r['togri']}/{r['jami']}</b>" for r in rows)
+    txt += f"\n\nO'rtacha: <b>{round(togri/jami*100) if jami else 0}%</b>"
+    await cb.message.answer(txt, parse_mode="HTML")
 
 # --- darslikdan qidirish botda ---
 async def qidir_natija(m, q):
