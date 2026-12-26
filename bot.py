@@ -471,41 +471,64 @@ async def darslik_fan(msg: Message, state: FSMContext):
     fan=(msg.text or "").strip()[:50]
     await msg.answer("⏳ PDF yuklanmoqda va mavzular ajratilmoqda. 67 MB bo'lsa 1-2 daqiqa ketishi mumkin...")
     try:
-        import aiohttp as _aio
-        url=f"https://drive.google.com/uc?export=download&id={data['drive_id']}&confirm=t"
+        import aiohttp as _aio, tempfile
+        url=f"https://drive.usercontent.google.com/download?id={data['drive_id']}&export=download&confirm=t"
+        fayl=tempfile.NamedTemporaryFile(delete=False,suffix=".pdf"); yol=fayl.name
         async with _aio.ClientSession() as s:
             async with s.get(url, timeout=_aio.ClientTimeout(total=300)) as r:
-                raw=await r.read()
-        from pypdf import PdfReader
-        reader=PdfReader(io.BytesIO(raw))
-        betlar=[(p.extract_text() or "") for p in reader.pages]
-        # Mundarijadan mavzular: "Nom .... 34" qatorlari
+                async for bolak in r.content.iter_chunked(1024*256):
+                    fayl.write(bolak)
+        fayl.close()
+        if os.path.getsize(yol)<100000:
+            await msg.answer("😔 PDF yuklanmadi. Drive da kirish 'havolaga ega har kim' ekanini tekshiring.")
+            return
+        await msg.answer("📥 PDF yuklandi, endi mundarija o'qilayapti...")
+        def _mundarija():
+            from pypdf import PdfReader
+            reader=PdfReader(yol)
+            jami=len(reader.pages)
+            betlar={}
+            for i in list(range(min(15,jami)))+list(range(max(0,jami-10),jami)):
+                betlar[i]=reader.pages[i].extract_text() or ""
+            return jami,betlar
+        jami_bet,betlar=await asyncio.to_thread(_mundarija)
         topilgan=[]
-        for i in list(range(min(15,len(betlar))))+list(range(max(0,len(betlar)-10),len(betlar))):
-            for qator in betlar[i].splitlines():
+        for i,t in betlar.items():
+            for qator in t.splitlines():
                 mm=_re.match(r"^\s*(?:§\s*\d+[.\s]*)?(.{4,90}?)[\s.·…]{2,}(\d{1,3})\s*$", qator)
                 if mm:
                     nom=mm.group(1).strip(" .")
                     bet=int(mm.group(2))
-                    if len(nom)>3 and not any(t[0].lower()==nom.lower() for t in topilgan):
+                    if len(nom)>3 and not any(t2[0].lower()==nom.lower() for t2 in topilgan):
                         topilgan.append((nom,bet))
         topilgan.sort(key=lambda t:t[1])
         if len(topilgan)<3:
             await msg.answer(f"😔 Mavzular ajralmadi (topildi: {len(topilgan)}). PDF da mundarija matn ko'rinishida bo'lmasligi mumkin. Skrinshot tashlang, birga qaraymiz.")
             return
-        # PDF beti bilan kitob beti farqini taxmin: birinchi mavzu nomini qidiramiz
-        siljish=0
-        birinchi=topilgan[0][0][:25].lower()
-        for i,t in enumerate(betlar):
-            if birinchi in t.lower() and i>5:
-                siljish=i-(topilgan[0][1]-1); break
+        def _matnlar():
+            from pypdf import PdfReader
+            reader=PdfReader(yol)
+            siljish=0
+            birinchi=topilgan[0][0][:25].lower()
+            for i in range(6,min(jami_bet,80)):
+                if birinchi in (reader.pages[i].extract_text() or "").lower():
+                    siljish=i-(topilgan[0][1]-1); break
+            natija=[]
+            for idx,(nom,bet) in enumerate(topilgan):
+                boshlanish=max(0,bet-1+siljish)
+                tugash=(topilgan[idx+1][1]-1+siljish) if idx+1<len(topilgan) else min(jami_bet,boshlanish+6)
+                qismlar=[]
+                for i in range(boshlanish,max(boshlanish+1,min(tugash,jami_bet))):
+                    qismlar.append(reader.pages[i].extract_text() or "")
+                natija.append((nom,bet,"\n".join(qismlar)[:9000]))
+            return natija
+        tayyor=await asyncio.to_thread(_matnlar)
         book_id=c.execute("INSERT INTO textbooks(title,fan,sinf,drive_id) VALUES(%s,%s,%s,%s) RETURNING id",
                           (f"{data['sinf']}-sinf {fan}",fan,data["sinf"],data["drive_id"])).fetchone()["id"]
-        for idx,(nom,bet) in enumerate(topilgan):
-            boshlanish=max(0,bet-1+siljish)
-            tugash=(topilgan[idx+1][1]-1+siljish) if idx+1<len(topilgan) else min(len(betlar),boshlanish+6)
-            matn="\n".join(betlar[boshlanish:max(boshlanish+1,tugash)])[:9000]
+        for nom,bet,matn in tayyor:
             c.execute("INSERT INTO topics(book_id,nom,bet,matn) VALUES(%s,%s,%s,%s)",(book_id,nom,bet,matn))
+        try: os.unlink(yol)
+        except Exception: pass
         royxat="\n".join(f"• {n} ({b}-bet)" for n,b in topilgan[:15])
         await msg.answer(f"✅ Tayyor! {len(topilgan)} ta mavzu ajratildi.\n\n{royxat}\n\nEndi {data['sinf']}-sinf o'quvchilari ilovada qidirib topa oladi.")
     except Exception as e:
