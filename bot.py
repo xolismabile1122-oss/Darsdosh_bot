@@ -11,8 +11,24 @@ from aiogram.fsm.state import State, StatesGroup
 TOKEN = os.getenv("BOT_TOKEN", "BU_YERGA_TOKEN_YOZING")
 bot = Bot(TOKEN)
 dp = Dispatcher()
-db = psycopg.connect(os.environ["DATABASE_URL"], autocommit=True, row_factory=dict_row)
-c = db.cursor()
+class Baza:
+    """Ulanish uzilsa (Neon uxlab qolsa) o'zi qayta ulanadi."""
+    def __init__(self):
+        self.ulan()
+    def ulan(self):
+        self.db = psycopg.connect(os.environ["DATABASE_URL"], autocommit=True, row_factory=dict_row)
+    def execute(self, sql, params=None):
+        for urinish in range(2):
+            try:
+                cur = self.db.cursor()
+                cur.execute(sql, params or ())
+                return cur
+            except psycopg.OperationalError:
+                if urinish == 1: raise
+                try: self.db.close()
+                except Exception: pass
+                self.ulan()
+c = Baza()
 c.execute("CREATE TABLE IF NOT EXISTS users(id BIGINT PRIMARY KEY, name TEXT, sinf INTEGER, coins INTEGER DEFAULT 0)")
 c.execute("CREATE TABLE IF NOT EXISTS questions(id SERIAL PRIMARY KEY, user_id BIGINT, fan TEXT, text TEXT, status TEXT DEFAULT 'ochiq')")
 c.execute("CREATE TABLE IF NOT EXISTS books(id SERIAL PRIMARY KEY, user_id BIGINT, title TEXT, author TEXT, status TEXT DEFAULT 'mavjud')")
@@ -55,7 +71,7 @@ async def start(m: Message, state: FSMContext):
     if u:
         await m.answer(f"Qaytganingizdan xursandmiz, {u['name']}! 👋", reply_markup=menu()); return
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"{i}-sinf", callback_data=f"sinf:{i}") for i in range(5,12)]])
-    await m.answer("Assalomu alaykum! DARSDOSH botiga xush kelibsiz 🎓\nNechanchi sinfda o'qiysiz%s", reply_markup=kb)
+    await m.answer("Assalomu alaykum! DARSDOSH botiga xush kelibsiz 🎓\nNechanchi sinfda o'qiysiz?", reply_markup=kb)
 
 @dp.callback_query(F.data.startswith("sinf:"))
 async def sinf_tanla(cb: CallbackQuery):
@@ -67,7 +83,7 @@ async def sinf_tanla(cb: CallbackQuery):
 # --- Tayanch mavzular ---
 @dp.message(F.text == "📚 Tayanch mavzular")
 async def tayanch(m: Message):
-    await m.answer("Qaysi fandan tayanch mavzu kerak%s Har mavzu 3-5 daqiqada o'qiladi.", reply_markup=fanlar_kb("fan"))
+    await m.answer("Qaysi fandan tayanch mavzu kerak? Har mavzu 3-5 daqiqada o'qiladi.", reply_markup=fanlar_kb("fan"))
 
 @dp.callback_query(F.data.startswith("fan:"))
 async def mavzular(cb: CallbackQuery):
@@ -90,7 +106,7 @@ async def darsdosh(m: Message):
 @dp.callback_query(F.data == "savol_ber")
 async def savol_fan(cb: CallbackQuery, state: FSMContext):
     await state.set_state(Holat.savol_fan)
-    await cb.message.answer("Savol qaysi fandan%s", reply_markup=fanlar_kb("savolfan")); await cb.answer()
+    await cb.message.answer("Savol qaysi fandan?", reply_markup=fanlar_kb("savolfan")); await cb.answer()
 
 @dp.callback_query(F.data.startswith("savolfan:"))
 async def savol_yoz(cb: CallbackQuery, state: FSMContext):
@@ -193,7 +209,7 @@ async def profil(m: Message):
 @dp.callback_query(F.data == "sinf_ozgartir")
 async def sinf_ozgartir(cb: CallbackQuery):
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f"{i}-sinf", callback_data=f"sinf:{i}") for i in range(5,12)]])
-    await cb.message.answer("Nechanchi sinfdasiz%s", reply_markup=kb); await cb.answer()
+    await cb.message.answer("Nechanchi sinfdasiz?", reply_markup=kb); await cb.answer()
 
 # --- Render uchun webhook rejimi ---
 from aiohttp import web
