@@ -195,17 +195,8 @@ async def kitob_royxat(cb: CallbackQuery):
 @dp.callback_query(F.data.startswith("kitob_ol:"))
 async def kitob_ol(cb: CallbackQuery):
     bid=int(cb.data.split(":")[1])
-    b = c.execute("SELECT * FROM books WHERE id=%s", (bid,)).fetchone()
-    if b and b["status"]=="mavjud":
-        c.execute("UPDATE books SET requested_by=%s WHERE id=%s",(cb.from_user.id,bid))
-        kb=InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="✅ Beraman",callback_data=f"kitob_ha:{bid}"),
-            InlineKeyboardButton(text="❌ Bera olmayman",callback_data=f"kitob_yoq:{bid}")]])
-        try: await bot.send_message(b["user_id"], f"📖 '{b['title']}' kitobingiz {cb.from_user.first_name}ga kerak. Kutubxonaga olib kela olasizmi?", reply_markup=kb)
-        except: pass
-        await cb.message.answer("So'rov yuborildi ✅ Kitob egasi javob bersa, sizga xabar boradi.")
-    else:
-        await cb.message.answer("Bu kitob hozir band.")
+    javob = await kitob_band_qil(cb.from_user.id, bid)
+    await cb.message.answer(javob)
     await cb.answer()
 
 @dp.callback_query(F.data.startswith("kitob_ha:"))
@@ -246,7 +237,7 @@ async def kitob_saqlash(m: Message, state: FSMContext):
     if bor:
         await m.answer("Bu kitobni allaqachon qo'shgansiz.", reply_markup=menu()); return
     c.execute("INSERT INTO books(user_id,title,author,status) VALUES(%s,%s,%s,'tekshiruvda')", (m.from_user.id, title, m.text))
-    await m.answer("Kitob yuborildi 📚 Kutubxonachi tasdiqlagach katalogda chiqadi va +5 koin olasiz.", reply_markup=menu())
+    await m.answer("Kitob yuborildi 📚 Kutubxonachi tasdiqlagach katalogda chiqadi. Kimdir olib o\'qisa, 10 coin olasiz.", reply_markup=menu())
 
 # --- Koin va reyting ---
 @dp.message(F.text == "🪙 Mening koinlarim va reyting")
@@ -288,7 +279,7 @@ def tg_user(init_data):
     if hisob != imzo: return None
     return _json.loads(juft.get("user", "{}"))
 
-MINIAPP_HTML = '<!DOCTYPE html><html lang="uz"><head><meta charset="UTF-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">\n<title>Darsdosh</title><script src="https://telegram.org/js/telegram-web-app.js"></script>\n<style>\n*{box-sizing:border-box;font-family:-apple-system,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}\nbody{margin:0;background:linear-gradient(180deg,#EEF0FF 0,#FAF7F0 260px);color:#1c1c28;padding:16px 16px 110px;min-height:100vh}\nh1{font-size:40px;margin:14px 0;color:#24307A;letter-spacing:2px}\nh2{font-size:24px;color:#1E2761;margin:14px 0 8px}\n.sub{color:#7a7a8c;line-height:1.55;font-size:14px}\n.card{background:#fff;border-radius:22px;padding:18px;margin:12px 0;box-shadow:0 6px 20px rgba(36,48,122,.09)}\n.btn{display:block;width:100%;padding:16px;border:0;border-radius:16px;background:linear-gradient(135deg,#2B3A9E,#24307A);color:#fff;font-size:16px;font-weight:700;margin:8px 0;cursor:pointer;box-shadow:0 6px 16px rgba(36,48,122,.25)}\n.btn:active{transform:scale(.98)}\n.btn.alt{background:#EEF0FA;color:#24307A;box-shadow:none}\n.btn.sel{background:linear-gradient(135deg,#F2C94C,#E8B93E);color:#111}\n.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}\n.tile{border:0;border-radius:24px;padding:22px 12px;cursor:pointer;text-align:left;color:#fff;box-shadow:0 8px 20px rgba(0,0,0,.14)}\n.tile:active{transform:scale(.97)}\n.tile .ic{font-size:36px;display:block;margin-bottom:10px}\n.tile b{font-size:16px;line-height:1.3}\n.tile:nth-child(4n+1){background:linear-gradient(135deg,#5B6CFF,#24307A)}\n.tile:nth-child(4n+2){background:linear-gradient(135deg,#FF9A5A,#F26D3D)}\n.tile:nth-child(4n+3){background:linear-gradient(135deg,#2EC4A6,#14957B)}\n.tile:nth-child(4n+4){background:linear-gradient(135deg,#B45CFF,#7B2CBF)}\n.hero{background:linear-gradient(135deg,#24307A,#4A5BD8);border-radius:26px;padding:22px;color:#fff;box-shadow:0 12px 28px rgba(36,48,122,.35);margin:6px 0 4px}\n.hero h2{color:#fff;margin:0 0 6px;font-size:27px}\n.hero .sub{color:#C9D1FF}\n.hero .coinbig{font-size:34px;font-weight:800;color:#FFD94D;margin-top:10px}\n.row{display:flex;gap:8px;flex-wrap:wrap}.row .btn{flex:1;min-width:64px}\n.tabs{display:flex;gap:6px;margin:12px 0;background:#fff;padding:5px;border-radius:16px;box-shadow:0 4px 14px rgba(36,48,122,.08)}\n.tabs button{flex:1;padding:11px 2px;border-radius:12px;border:0;background:transparent;color:#24307A;font-weight:700;font-size:14px}\n.tabs button.on{background:#24307A;color:#fff}\nli{margin:9px 0;line-height:1.55}\n.coin{color:#B8860B;font-weight:800}\n.opt{text-align:left}.ok{background:#2E9E5B!important;color:#fff!important}.bad{background:#D64545!important;color:#fff!important}\n.nav{position:fixed;left:12px;right:12px;bottom:14px;background:rgba(255,255,255,.96);display:flex;padding:8px;gap:4px;border-radius:24px;box-shadow:0 10px 30px rgba(20,25,70,.22);z-index:15}\n.nav button{flex:1;padding:10px 1px;border:0;border-radius:16px;background:transparent;color:#24307A;font-weight:700;font-size:11px;line-height:1.5}\n.nav button:active{background:#EEF0FA}\n.hide{display:none}\ninput{width:100%;padding:15px;border:2px solid #E3E6F5;border-radius:16px;font-size:16px;margin:6px 0;background:#fff;outline:none}\ninput:focus{border-color:#5B6CFF}\n.badge{background:#E8B93E;color:#111;border-radius:20px;padding:3px 10px;font-size:13px;font-weight:800}\n.band{background:#eee;color:#888}\n.chat{display:flex;flex-direction:column;gap:8px;margin:12px 0}\n.msg{max-width:85%;padding:13px 16px;border-radius:20px;line-height:1.5;white-space:pre-wrap;word-break:break-word}\n.msg.men{align-self:flex-end;background:linear-gradient(135deg,#2B3A9E,#24307A);color:#fff;border-bottom-right-radius:6px}\n.msg.ai{align-self:flex-start;background:#fff;box-shadow:0 4px 14px rgba(36,48,122,.1);border-bottom-left-radius:6px}\n.sendrow{position:fixed;left:0;right:0;bottom:86px;background:#FAF7F0;display:flex;gap:8px;padding:10px 16px 22px;z-index:20}\n.sendrow input{flex:1;margin:0}.sendrow button{width:64px;margin:0}\n.chathead{display:flex;align-items:center;gap:8px}\n.chathead h2{flex:1;margin:0}\n.iconbtn{border:0;background:#fff;color:#24307A;border-radius:14px;padding:11px 15px;font-size:17px;font-weight:700;box-shadow:0 4px 14px rgba(36,48,122,.1)}\n.dots span{display:inline-block;width:8px;height:8px;border-radius:50%;background:#24307A;margin:0 2px;animation:sakrash 1.2s infinite}\n.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}\n@keyframes sakrash{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-6px);opacity:1}}\n.chatrow{display:block;width:100%;text-align:left;background:#fff;border:0;border-radius:18px;padding:16px;margin:8px 0;box-shadow:0 4px 14px rgba(36,48,122,.08);font-size:15px}\nbody{overflow-x:hidden}svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;max-width:100%}.tile .ic{display:flex;margin-bottom:12px}.tile .ic svg{width:36px;height:36px}.nav svg{width:23px;height:23px;display:block;margin:0 auto 3px}.coinbig svg{width:30px;height:30px;vertical-align:-4px}.card,.tile,.btn,.chatrow,h1,h2,p,li,b{overflow-wrap:break-word}.btn{white-space:normal;line-height:1.35;min-width:0}.row .btn{min-width:0;padding:13px 6px;font-size:14.5px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{min-width:0;padding:20px 14px}.tile b{display:block;font-size:15.5px}.nav button{min-width:0;font-size:10.5px;padding:9px 0}.tabs button{min-width:0;overflow-wrap:break-word;padding:11px 1px}input{min-width:0}</style></head><body>\n<div id="ekran"></div>\n<div class="nav hide" id="nav">\n<button onclick="bosh()"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>Bosh</button><button onclick="fanlar()"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Fanlar</button>\n<button onclick="savollar()"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.8 15.3c2 .6 3.3 2.1 3.8 4.7"/></svg>Savollar</button><button onclick="kitoblar()"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Kitoblar</button><button onclick="aiMenyu()"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z"/><path d="M18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>AI</button><button onclick="profil()"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c.9-4 3.9-6 7.5-6s6.6 2 7.5 6"/></svg>Profil</button>\n</div>\n<script>\nconst tg=window.Telegram?.WebApp; tg?.ready(); tg?.expand();\nconst IC={bosh:`<svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>`,kitob:`<svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>`,savol:`<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.8 15.3c2 .6 3.3 2.1 3.8 4.7"/></svg>`,ai:`<svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z"/><path d="M18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>`,profil:`<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c.9-4 3.9-6 7.5-6s6.6 2 7.5 6"/></svg>`,tiklash:`<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.3L3 8"/><path d="M3 3v5h5"/></svg>`,qadam:`<svg viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11"/><circle cx="4.5" cy="6" r="1.3"/><circle cx="4.5" cy="12" r="1.3"/><circle cx="4.5" cy="18" r="1.3"/></svg>`,fakt:`<svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/></svg>`,test:`<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>`,matem:`<svg viewBox="0 0 24 24"><path d="M18.5 5H7l6.5 7L7 19h11.5"/></svg>`,til:`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>`,fizika:`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="9.5" ry="4"/><ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(120 12 12)"/></svg>`,kimyo:`<svg viewBox="0 0 24 24"><path d="M10 3h4M10 3v6l-5.4 9A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7.6 15h8.8"/></svg>`,tarix:`<svg viewBox="0 0 24 24"><path d="M3 21h18M5 21v-7M9.7 21v-7M14.3 21v-7M19 21v-7"/><path d="M2.5 14 12 5l9.5 9z"/></svg>`,bio:`<svg viewBox="0 0 24 24"><path d="M5 19C5 10.5 11.5 4.5 20 4c-.5 8.5-6.5 15-15 15z"/><path d="M5 19c2.8-5.8 6.8-9.3 11-11"/></svg>`,koin:`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>`};const FANIC={Matematika:IC.matem,"Ingliz tili":IC.til,Fizika:IC.fizika,Kimyo:IC.kimyo,Tarix:IC.tarix,Biologiya:IC.bio};\nconst KONTENT={"Matematika": [{"nom": "Hosila", "qisqa": ["Hosila funksiyaning o\'zgarish tezligini bildiradi.", "(x^n)\' = n·x^(n-1)", "O\'zgarmas sonning hosilasi 0 ga teng."], "qadamlar": ["Darajani oldinga ko\'paytuvchi qilib tushiring.", "Darajani 1 ga kamaytiring.", "O\'zgarmas had yo\'qoladi."], "faktlar": ["(x^3)\' = 3x^2", "(5x)\' = 5", "(7)\' = 0"], "test": [{"savol": "(x^4)\' nechaga teng?", "variantlar": ["4x^3", "x^3", "4x", "x^5"], "togri": 0, "izoh": "Daraja 4 oldinga tushadi, daraja 3 bo\'ladi."}, {"savol": "(3x^2)\' nechaga teng?", "variantlar": ["3x", "6x", "6x^2", "x"], "togri": 1, "izoh": "3·2=6, daraja 1 ga kamayadi: 6x."}, {"savol": "(10)\' nechaga teng?", "variantlar": ["10", "1", "0", "x"], "togri": 2, "izoh": "O\'zgarmas son o\'zgarmaydi, tezligi 0."}]}, {"nom": "Integral", "qisqa": ["Integral hosilaning teskarisi: yuzani topadi.", "∫x^n dx = x^(n+1)/(n+1) + C", "Oxiriga +C qo\'shish shart."], "qadamlar": ["Darajani 1 ga oshiring.", "Yangi darajaga bo\'ling.", "+C yozishni unutmang."], "faktlar": ["∫x dx = x^2/2 + C", "∫5 dx = 5x + C"], "test": [{"savol": "∫x^2 dx = ?", "variantlar": ["2x + C", "x^3/3 + C", "x^3 + C", "x/3 + C"], "togri": 1, "izoh": "Daraja 3 bo\'ladi va 3 ga bo\'linadi."}, {"savol": "∫7 dx = ?", "variantlar": ["7x + C", "7 + C", "x + C", "0"], "togri": 0, "izoh": "O\'zgarmas son x ga ko\'payadi."}, {"savol": "Nega +C yoziladi?", "variantlar": ["Bezash uchun", "Hosilada o\'zgarmas yo\'qolgani uchun", "Majburiy emas", "Xato"], "togri": 1, "izoh": "Har xil o\'zgarmaslar bir xil hosila beradi."}]}, {"nom": "Logarifm", "qisqa": ["log_a(b) — a ni nechanchi darajaga ko\'tarsak b chiqadi, shuni bildiradi.", "log_2(8) = 3, chunki 2^3 = 8.", "Ko\'paytma logarifmi yig\'indiga aylanadi."], "qadamlar": ["Asosni yozing.", "Natija qaysi daraja ekanini toping.", "Tekshiring: asos^javob = son bo‘lishi kerak."], "faktlar": ["log_3(9)=2", "log_10(1000)=3", "ln e = 1"], "test": [{"savol": "log_2(16) = ?", "variantlar": ["4", "8", "2", "16"], "togri": 0, "izoh": "2^4=16."}, {"savol": "log_5(25) = ?", "variantlar": ["5", "2", "25", "1"], "togri": 1, "izoh": "5^2=25."}, {"savol": "log_10(100) = ?", "variantlar": ["10", "100", "2", "1"], "togri": 2, "izoh": "10^2=100."}]}, {"nom": "Trigonometriya", "qisqa": ["sin^2x + cos^2x = 1 — asosiy ayniyat.", "sin 30° = 1/2, cos 60° = 1/2.", "tg x = sin x / cos x."], "qadamlar": ["Burchakni aniqlang.", "Jadval qiymatini eslang.", "Ayniyat bilan tekshiring."], "faktlar": ["sin 90° = 1", "cos 0° = 1", "tg 45° = 1"], "test": [{"savol": "sin 30° = ?", "variantlar": ["1/2", "1", "0", "√3/2"], "togri": 0, "izoh": "30 gradusda sinus yarmiga teng."}, {"savol": "sin^2x+cos^2x = ?", "variantlar": ["0", "2", "1", "x"], "togri": 2, "izoh": "Asosiy trigonometrik ayniyat."}, {"savol": "tg 45° = ?", "variantlar": ["0", "1", "1/2", "2"], "togri": 1, "izoh": "sin va cos teng bo\'lgani uchun nisbat 1."}]}, {"nom": "Ehtimollik", "qisqa": ["Ehtimollik = qulay holatlar / barcha holatlar.", "Qiymati 0 bilan 1 orasida bo\'ladi.", "Tanga tashlashda gerb ehtimoli 1/2."], "qadamlar": ["Barcha holatlarni sanang.", "Qulay holatlarni sanang.", "Bo\'ling."], "faktlar": ["P = m/n", "0 ≤ P ≤ 1"], "test": [{"savol": "Tanga tashlansa gerb ehtimoli?", "variantlar": ["1", "1/2", "1/4", "0"], "togri": 1, "izoh": "2 holatdan 1 tasi qulay."}, {"savol": "Kubikda 6 chiqish ehtimoli?", "variantlar": ["1/6", "1/2", "6", "1"], "togri": 0, "izoh": "6 holatdan 1 tasi."}, {"savol": "Ehtimollik 1,5 bo‘lishi mumkinmi?", "variantlar": ["Ha", "Yo\'q"], "togri": 1, "izoh": "Ehtimollik 1 dan oshmaydi."}]}], "Ingliz tili": [{"nom": "Present Perfect", "qisqa": ["O\'tgan ish, natijasi hozir muhim bo\'lsa ishlatiladi.", "have/has + V3 (uchinchi shakl).", "already, just, ever, never bilan ko\'p keladi."], "qadamlar": ["Ega I/you/we/they bo\'lsa have, he/she/it bo\'lsa has.", "Fe\'lning 3-shaklini qo\'ying.", "Vaqt aniq aytilmasligi kerak."], "faktlar": ["I have finished.", "She has just come.", "Have you ever been to London?"], "test": [{"savol": "She ___ her homework already.", "variantlar": ["have done", "has done", "did do", "does"], "togri": 1, "izoh": "She bilan has ishlatiladi."}, {"savol": "I have ___ seen this film.", "variantlar": ["ever", "never", "yesterday", "ago"], "togri": 1, "izoh": "Inkor ma\'noda never keladi."}, {"savol": "Present Perfect formulasi?", "variantlar": ["have/has + V3", "will + V1", "am + V-ing", "did + V1"], "togri": 0, "izoh": "have/has va fe\'lning 3-shakli."}]}, {"nom": "Conditionals", "qisqa": ["Shart gaplar: If + shart, natija.", "1-tur: If + Present Simple, will + V1.", "2-tur: If + Past Simple, would + V1."], "qadamlar": ["Shart realmi yoki xayoliymi, aniqlang.", "Real bo\'lsa 1-tur, xayoliy bo\'lsa 2-tur.", "If qismida will ishlatilmaydi."], "faktlar": ["If it rains, I will stay home.", "If I were rich, I would travel."], "test": [{"savol": "If it rains tomorrow, we ___ at home.", "variantlar": ["will stay", "would stay", "stay yesterday", "stayed"], "togri": 0, "izoh": "Real shart: will ishlatiladi."}, {"savol": "If I ___ you, I would study more.", "variantlar": ["am", "were", "will be", "be"], "togri": 1, "izoh": "2-turda were ishlatiladi."}, {"savol": "If qismida qaysi ishlatilmaydi?", "variantlar": ["Present Simple", "Past Simple", "will"], "togri": 2, "izoh": "If dan keyin will qo\'yilmaydi."}]}, {"nom": "Passive Voice", "qisqa": ["Ish kim tomonidan qilingani emas, o\'zi muhim bo\'lsa ishlatiladi.", "be + V3 formulasi.", "Zamon be fe\'lida ko\'rinadi."], "qadamlar": ["Obyektni gap boshiga oling.", "Zamonga mos be qo\'ying.", "Fe\'lning 3-shaklini yozing."], "faktlar": ["The house was built in 2020.", "English is spoken here."], "test": [{"savol": "The letter ___ yesterday.", "variantlar": ["sent", "was sent", "sends", "send"], "togri": 1, "izoh": "O\'tgan zamon passivi: was + V3."}, {"savol": "Passive formulasi?", "variantlar": ["be + V3", "have + V1", "will + be", "do + V3"], "togri": 0, "izoh": "be fe\'li va 3-shakl."}, {"savol": "This book ___ by many students.", "variantlar": ["read", "is read", "reads", "reading"], "togri": 1, "izoh": "Hozirgi zamon passivi: is + V3."}]}, {"nom": "Reported Speech", "qisqa": ["Birovning gapini yetkazishda zamon bir qadam orqaga suriladi.", "Present Simple → Past Simple.", "today → that day, tomorrow → the next day."], "qadamlar": ["Aytgan odamning gapini oling.", "Zamonni orqaga suring.", "Olmosh va vaqt so\'zlarini o\'zgartiring."], "faktlar": ["He said he was busy.", "She said she would come."], "test": [{"savol": "He said: \'I am tired\' → He said he ___ tired.", "variantlar": ["is", "was", "am", "be"], "togri": 1, "izoh": "Present Past ga aylanadi."}, {"savol": "\'I will help\' → He said he ___ help.", "variantlar": ["will", "would", "can", "shall"], "togri": 1, "izoh": "will would ga aylanadi."}, {"savol": "tomorrow reported speechda?", "variantlar": ["that day", "the next day", "yesterday", "today"], "togri": 1, "izoh": "Ertaga keyingi kunga aylanadi."}]}, {"nom": "Modal fe\'llar", "qisqa": ["can — qila olish, must — shart, should — maslahat.", "Modal dan keyin fe\'l to siz keladi.", "Uchinchi shaxsda s qo\'shilmaydi."], "qadamlar": ["Ma\'noni aniqlang: imkoniyat, majburiyat yoki maslahat.", "Modal ni tanlang.", "Fe\'lni asosiy shaklda qo\'ying."], "faktlar": ["You should rest.", "He can swim.", "We must go."], "test": [{"savol": "You look tired. You ___ rest.", "variantlar": ["should", "must to", "cans", "should to"], "togri": 0, "izoh": "Maslahat uchun should."}, {"savol": "He ___ speak English well.", "variantlar": ["cans", "can", "can to", "is can"], "togri": 1, "izoh": "can dan keyin s ham, to ham yo\'q."}, {"savol": "Students ___ wear uniform. (qoida)", "variantlar": ["should to", "must", "can to", "mights"], "togri": 1, "izoh": "Majburiyat: must."}]}]};\nlet ME={name:tg?.initDataUnsafe?.user?.first_name||"Mehmon",coins:0,sinf:null,role:null};\nlet tanlov={role:"oquvchi",sinf:11};\nlet testHolat={javob:0,togri:0,fan:"",mavzu:"",jami:0};\nconst E=document.getElementById(\'ekran\');\nasync function api(yol,body){\n  try{const r=await fetch(yol,{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},\n    body:JSON.stringify({initData:tg?.initData||"",...body})});return await r.json();}catch(e){return {};}\n}\nasync function boshlanish(){\n  const m=await api(\'/api/me\',{});\n  if(m&&m.sinf){ME={...ME,...m};bosh();}else salom();\n}\nfunction salom(){\n  document.getElementById(\'nav\').classList.add(\'hide\');\n  E.innerHTML=`<h1>DARSDOSH</h1><p class="sub">Assalomu alaykum, ${ME.name}! 👋<br>\n  Qolib ketgan mavzuni tez tiklang, qiyinini qadam-baqadam tushuning, test bilan sinang va koin yig\'ing.</p>\n  <div class="card"><b>Siz kimsiz?</b><div class="row" id="rol"></div></div>\n  <div class="card"><b>Nechanchi sinf?</b><div class="row" id="sinf"></div></div>\n  <button class="btn" onclick="boshlash()">Boshlash 🚀</button>`;\n  chiz();\n}\nfunction chiz(){\n  document.getElementById(\'rol\').innerHTML=[["oquvchi","🎓 O\'quvchi"],["oqituvchi","👩\u200d🏫 O\'qituvchi"],["kutubxonachi","📚 Kutubxonachi"]]\n    .map(([v,t])=>`<button class="btn alt ${tanlov.role==v?\'sel\':\'\'}" onclick="tanlov.role=\'${v}\';chiz()">${t}</button>`).join(\'\');\n  document.getElementById(\'sinf\').innerHTML=[6,7,8,9,10,11]\n    .map(s=>`<button class="btn alt ${tanlov.sinf==s?\'sel\':\'\'}" onclick="tanlov.sinf=${s};chiz()">${s}</button>`).join(\'\');\n}\nasync function boshlash(){ME={...ME,...tanlov};await api(\'/api/profile\',{role:tanlov.role,sinf:tanlov.sinf});bosh();}\nasync function bosh(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  const m=await api(\'/api/me\',{}); if(m&&m.coins!==undefined)ME={...ME,...m};\n  if(ME.role==\'oqituvchi\'){oqituvchi();return;}\n  if(ME.role==\'kutubxonachi\'){kutubxonachi();return;}\n  E.innerHTML=`<div class="hero"><h2>Salom, ${ME.name}! 👋</h2>\n  <p class="sub">${ME.sinf}-sinf · Bugun qaysi mavzuni yengamiz?</p>\n  <div class="coinbig">${IC.koin} ${ME.coins||0}</div></div>\n  <div class="grid">\n   <button class="tile" onclick="fanlar()"><span class="ic">${IC.tiklash}</span><b>Mavzuni tiklash</b></button>\n   <button class="tile" onclick="fanlar()"><span class="ic">${IC.qadam}</span><b>Qadam-baqadam</b></button>\n   <button class="tile" onclick="fanlar()"><span class="ic">${IC.fakt}</span><b>Tezkor faktlar</b></button>\n   <button class="tile" onclick="fanlar()"><span class="ic">${IC.test}</span><b>Test bilan sinash</b></button>\n  </div>\n  <button class="btn" onclick="quiz()">🎲 Aralash quiz (5 savol)</button>\n  <div class="card"><b>📈 Natijalarim</b><div id="natija"><p class="sub">Yuklanmoqda...</p></div></div>\n  <p class="sub">Demo kontent: 11-sinf Matematika va Ingliz tili to\'liq tayyor.</p>`;\n  const r=await api(\'/api/results\',{});\n  const el=document.getElementById(\'natija\'); if(!el)return;\n  if(!r.royxat||!r.royxat.length){el.innerHTML=\'<p class="sub">Hali test ishlamadingiz. Birinchi testni ishlab, koin yig\\\'ing!</p>\';return;}\n  el.innerHTML=r.royxat.map(x=>`<p>${x.fan} · ${x.mavzu} — <b>${x.togri}/${x.jami}</b></p>`).join(\'\')\n    +`<p class="sub">O\'rtacha natija: <b>${r.ortacha}%</b></p>`;\n}\nasync function oqituvchi(){\n  E.innerHTML=`<h2>👩\u200d🏫 O\'qituvchi paneli</h2><p class="sub">${ME.sinf}-sinf bo\'yicha tahlil</p><div id="tahlil"><p class="sub">Yuklanmoqda...</p></div>`;\n  const r=await api(\'/api/teacher\',{sinf:ME.sinf});\n  const el=document.getElementById(\'tahlil\'); if(!el)return;\n  let h=\'<div class="card"><b>📊 Eng qiyin mavzular</b>\';\n  h+=(r.mavzular&&r.mavzular.length)?r.mavzular.map(x=>`<p>${x.fan} · ${x.mavzu} — o\'rtacha <b>${x.foiz}%</b> (${x.soni} urinish)</p>`).join(\'\'):\'<p class="sub">Hali ma\\\'lumot yo\\\'q. O\\\'quvchilar test ishlagach chiqadi.</p>\';\n  h+=\'</div><div class="card"><b>🧑\u200d🎓 E\\\'tibor kerak o\\\'quvchilar</b>\';\n  h+=(r.oquvchilar&&r.oquvchilar.length)?r.oquvchilar.map(x=>`<p>${x.name} — o\'rtacha <b>${x.foiz}%</b></p>`).join(\'\'):\'<p class="sub">Hali ma\\\'lumot yo\\\'q.</p>\';\n  el.innerHTML=h+\'</div>\';\n}\nfunction fanlar(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>📕 Darslikdan mavzu qidirish</h2>\n  <input placeholder="Mavzu nomini yozing, masalan: hosila" oninput="darslikQidir(this.value)">\n  <div id="qidiruv"></div><h2>Fan tanlang</h2><div class="grid">`\n   +Object.keys(KONTENT).map(f=>`<button class="tile" onclick="mavzular(\'${f}\')"><span class="ic">${FANIC[f]||IC.kitob}</span><b>${f}</b></button>`).join(\'\')\n   +["Fizika","Kimyo","Tarix","Biologiya"].map(f=>`<button class="tile" onclick="alert(\'Tez orada qo\\\\\'shiladi\')"><span class="ic">${FANIC[f]||IC.kitob}</span><b>${f}</b><br><span class="sub">tez orada</span></button>`).join(\'\')\n   +`</div>`;\n  darslikQidir(\'\');\n}\nfunction mavzular(fan){\n  E.innerHTML=`<h2>${fan}</h2>`+KONTENT[fan].map((m,i)=>\n   `<button class="btn alt" onclick="mavzu(\'${fan}\',${i},\'qisqa\')">${i+1}. ${m.nom}</button>`).join(\'\');\n}\nfunction mavzu(fan,i,yorliq){\n  const m=KONTENT[fan][i]; let ich=\'\';\n  if(yorliq==\'qisqa\')ich=\'<ul>\'+m.qisqa.map(x=>`<li>${x}</li>`).join(\'\')+\'</ul>\';\n  if(yorliq==\'qadam\')ich=\'<ol>\'+m.qadamlar.map(x=>`<li>${x}</li>`).join(\'\')+\'</ol>\';\n  if(yorliq==\'fakt\')ich=\'<ul>\'+m.faktlar.map(x=>`<li><b>${x}</b></li>`).join(\'\')+\'</ul>\';\n  if(yorliq==\'test\'){\n    testHolat={javob:0,togri:0,fan:fan,mavzu:m.nom,jami:m.test.length};\n    ich=m.test.map((t,ti)=>`<div class="card"><b>${ti+1}. ${t.savol}</b>`+\n      t.variantlar.map((v,vi)=>`<button class="btn alt opt" onclick="javob(this,${vi},${t.togri},\'${t.izoh.replace(/\'/g,"")}\')">${v}</button>`).join(\'\')+\n      `<p class="sub izoh"></p></div>`).join(\'\')+\'<div id="yakun"></div>\';\n  }\n  E.innerHTML=`<h2>${m.nom}</h2><div class="tabs">`\n   +[[\'qisqa\',\'Qisqa\'],[\'qadam\',\'Qadamlar\'],[\'fakt\',\'Faktlar\'],[\'test\',\'Test\']]\n    .map(([v,t])=>`<button class="${yorliq==v?\'on\':\'\'}" onclick="mavzu(\'${fan}\',${i},\'${v}\')">${t}</button>`).join(\'\')\n   +`</div>${yorliq==\'test\'?ich:\'<div class="card">\'+ich+\'</div>\'}\n   <button class="btn alt" onclick="mavzular(\'${fan}\')">← Mavzularga qaytish</button>`;\n  window.scrollTo(0,0);\n}\nasync function javob(btn,tan,togri,izoh){\n  const karta=btn.parentElement;\n  karta.querySelectorAll(\'button\').forEach(b=>b.disabled=true);\n  btn.classList.add(tan==togri?\'ok\':\'bad\');\n  if(tan!=togri)karta.querySelectorAll(\'button\')[togri].classList.add(\'ok\');\n  karta.querySelector(\'.izoh\').textContent=(tan==togri?\'✅ To‘g‘ri! \':\'❌ Nega xato? \')+izoh;\n  testHolat.javob++; if(tan==togri)testHolat.togri++;\n  if(testHolat.javob==testHolat.jami){\n    const r=await api(\'/api/test\',{fan:testHolat.fan,mavzu:testHolat.mavzu,togri:testHolat.togri,jami:testHolat.jami});\n    const foiz=Math.round(testHolat.togri/testHolat.jami*100);\n    document.getElementById(\'yakun\').innerHTML=`<div class="card" style="text-align:center">\n      <h2>${testHolat.togri}/${testHolat.jami} · ${foiz}%</h2>\n      <p class="sub">${r.koin?(\'🪙 +\'+r.koin+\' koin oldingiz!\'):\'Bu mavzu uchun koin avval olingan, lekin mashq foydali!\'}</p>\n      <button class="btn" onclick="bosh()">Bosh sahifaga</button></div>`;\n    if(r.koin)ME.coins=(ME.coins||0)+r.koin;\n  }\n}\nasync function kitoblar(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>📖 Kitoblar katalogi</h2><p class="sub">Almashinuv maktab kutubxonasi orqali o\'tadi.</p>\n  <div id="royxat"><p class="sub">Yuklanmoqda...</p></div>\n  <div class="card"><b>➕ Kitob qo\'shish</b><p class="sub">Kutubxonachi tasdiqlagach +5 koin beriladi.</p>\n  <input id="knom" placeholder="Kitob nomi"><input id="kmual" placeholder="Muallifi">\n  <button class="btn" onclick="kitobQosh()">Qo\'shish</button></div>`;\n  const r=await api(\'/api/books\',{});\n  const el=document.getElementById(\'royxat\'); if(!el)return;\n  if(!r.royxat||!r.royxat.length){el.innerHTML=\'<div class="card"><p class="sub">Katalog bo\\\'sh. Birinchi bo\\\'lib kitob qo\\\'shing!</p></div>\';return;}\n  el.innerHTML=r.royxat.map(b=>`<div class="card"><b>📖 ${b.title}</b> — ${b.author}\n    <span class="badge ${b.status==\'mavjud\'?\'\':\'band\'}">${{mavjud:\'mavjud\',tekshiruvda:\'tekshiruvda\',yolda:\'kutubxonaga yo\\\'lda\',kutubxonada:\'kutubxonada\',berildi:\'o\\\'quvchida\',band:\'band\'}[b.status]||b.status}</span>\n    ${b.status==\'mavjud\'&&!b.meniki?`<button class="btn alt" onclick="kitobSora(${b.id})">🙋 Menga kerak</button>`:\'\'}\n    ${b.meniki?\'<p class="sub">Sizning kitobingiz</p>\':\'\'}</div>`).join(\'\');\n}\nasync function kitobQosh(){\n  const nom=document.getElementById(\'knom\').value.trim(), mual=document.getElementById(\'kmual\').value.trim();\n  if(!nom||!mual){alert(\'Nom va muallifni yozing\');return;}\n  const r=await api(\'/api/book_add\',{title:nom,author:mual}); alert(r.ok?\'Kitob yuborildi! Kutubxonachi tasdiqlagach katalogda chiqadi va +5 koin olasiz.\':(r.xato||\'Xato\')); kitoblar();\n}\nasync function kitobSora(id){\n  const r=await api(\'/api/book_request\',{id:id});\n  alert(r.ok?"So\'rov yuborildi! Kitob egasi javob bersa, botdan xabar boradi.":"Bu kitob hozir band.");\n  kitoblar();\n}\nfunction profil(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>👤 Profilim</h2><div class="card">\n  <p><b>${ME.name}</b></p><p class="sub">${ME.role==\'oqituvchi\'?"O\'qituvchi":ME.role==\'kutubxonachi\'?\'Kutubxonachi\':"O\'quvchi"} · ${ME.sinf}-sinf</p>\n  <p class="coin">🪙 ${ME.coins||0} koin</p></div>\n  <div class="card" id="reyting"><p class="sub">Reyting yuklanmoqda...</p></div>\n  <button class="btn alt" onclick="tanlov={role:ME.role,sinf:ME.sinf};salom()">Rol va sinfni o\'zgartirish</button>`;\n  reyting();\n}\n\nlet aiChatId=null, aiBand=false;\nfunction esc(t){return t.replace(/&/g,\'&amp;\').replace(/</g,\'&lt;\')\n  .replace(/\\*\\*(.+?)\\*\\*/g,\'<b>$1</b>\').replace(/\\*(.+?)\\*/g,\'<i>$1</i>\');}\nfunction xabarQosh(matn,kim){\n  const el=document.getElementById(\'chat\'); if(!el)return null;\n  const d=document.createElement(\'div\'); d.className=\'msg \'+kim; d.innerHTML=esc(matn);\n  el.appendChild(d); window.scrollTo(0,document.body.scrollHeight); return d;\n}\nfunction klaviaturaMosla(){\n  const row=document.getElementById(\'sendrow\'); if(!row)return;\n  const vv=window.visualViewport;\n  if(vv){const farq=window.innerHeight-vv.height-vv.offsetTop;\n    row.style.bottom=(farq>0?farq+6:86)+\'px\';}\n}\nasync function aiChat(id){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  aiChatId=id||null;\n  E.innerHTML=`<div class="chathead">\n    <button class="iconbtn" onclick="aiMenyu()">☰</button>\n    <h2>🤖 AI yordamchi</h2>\n    <button class="iconbtn" onclick="aiMavzu=null;aiChat()">＋ Yangi</button></div>\n  <div class="chat" id="chat" style="padding-bottom:180px"><p class="sub">Yuklanmoqda...</p></div>\n  <div class="sendrow" id="sendrow">\n    <input id="aiyoz" placeholder="Savolingizni yozing..." autocomplete="off"\n      onkeydown="if(event.key==\'Enter\')aiYubor()" onfocus="setTimeout(klaviaturaMosla,300)">\n    <button class="btn" id="aibtn" onclick="aiYubor()">➤</button></div>`;\n  if(window.visualViewport){visualViewport.addEventListener(\'resize\',klaviaturaMosla);}\n  const r=await api(\'/api/ai_history\',{chat_id:aiChatId});\n  const el=document.getElementById(\'chat\'); if(!el)return;\n  el.innerHTML=\'\';\n  if(r.chat_id)aiChatId=r.chat_id;\n  if(r.xabarlar&&r.xabarlar.length){\n    r.xabarlar.forEach(x=>xabarQosh(x.text,x.role==\'user\'?\'men\':\'ai\'));\n  }else{\n    xabarQosh(aiMavzu?("\'"+aiMavzu.nom+"\' mavzusini birga tushunamiz. Qaysi joyi qiyin bo\'ldi? Yozing, qadam-baqadam tushuntiraman 😊")\n      :("Assalomu alaykum, "+ME.name+"! Qaysi mavzu qiyin bo\'layapti? Birga tushunamiz 😊"),\'ai\');\n  }\n  window.scrollTo(0,document.body.scrollHeight);\n}\nasync function aiMenyu(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>🤖 AI yordamchi</h2><p class="sub">Yangi suhbat boshlang yoki eskisini davom ettiring.</p>\n  <button class="btn" onclick="aiMavzu=null;aiChat()">＋ Yangi suhbat boshlash</button>\n  <div id="chatlar"><p class="sub">Yuklanmoqda...</p></div>`;\n  const r=await api(\'/api/ai_chats\',{});\n  const el=document.getElementById(\'chatlar\'); if(!el)return;\n  el.innerHTML=(r.chatlar&&r.chatlar.length)\n    ? r.chatlar.map(ch=>`<button class="chatrow" onclick="aiChat(${ch.id})">💬 ${esc(ch.title)}<br><span class="sub">${ch.sana}</span></button>`).join(\'\')\n    : \'<p class="sub">Hali suhbat yo\\\'q.</p>\';\n}\nasync function aiYubor(){\n  if(aiBand)return;\n  const inp=document.getElementById(\'aiyoz\'); const matn=inp.value.trim(); if(!matn)return;\n  inp.value=\'\'; aiBand=true;\n  document.getElementById(\'aibtn\').disabled=true;\n  xabarQosh(matn,\'men\');\n  const kut=xabarQosh(\'\',\'ai\');\n  if(kut)kut.innerHTML=\'<span class="dots"><span></span><span></span><span></span></span>\';\n  window.scrollTo(0,document.body.scrollHeight);\n  const r=await api(\'/api/ai\',{text:matn,chat_id:aiChatId,mavzu_id:aiMavzu?aiMavzu.id:null});\n  if(r.chat_id)aiChatId=r.chat_id;\n  if(kut)kut.innerHTML=esc(r.javob||"Kechirasiz, hozir javob bera olmadim. Birozdan keyin urinib ko\'ring.");\n  aiBand=false;\n  const btn=document.getElementById(\'aibtn\'); if(btn)btn.disabled=false;\n  window.scrollTo(0,document.body.scrollHeight);\n}\n\nlet aiMavzu=null;\nasync function darslikQidir(q){\n  const el=document.getElementById(\'qidiruv\'); if(!el)return;\n  const r=await api(\'/api/mavzu_qidir\',{q:q});\n  el.innerHTML=(r.royxat&&r.royxat.length)\n    ? r.royxat.map(t=>`<button class="btn alt" style="text-align:left" onclick="mavzuOch(${t.id})">📕 ${t.nom} <span class="sub">(${t.bet}-bet)</span></button>`).join(\'\')\n    : \'<p class="sub">Mavzu topilmadi. Boshqa so\\\'z bilan yozib ko\\\'ring.</p>\';\n}\nasync function mavzuOch(id){\n  E.innerHTML=\'<h2>📕 Mavzu tayyorlanmoqda...</h2><p class="sub">Birinchi marta ochilsa biroz kutiladi, keyin tayyor chiqadi.</p>\';\n  const r=await api(\'/api/mavzu\',{id:id});\n  if(r.xato||!r.izoh){E.innerHTML=`<h2>${r.nom||\'Mavzu\'}</h2><div class="card"><p>${r.xato||\'Xato chiqdi\'}</p></div>\n    <button class="btn alt" onclick="fanlar()">← Orqaga</button>`;return;}\n  const z=r.izoh;\n  testHolat={javob:0,togri:0,fan:r.fan,mavzu:r.nom,jami:(z.test||[]).length};\n  E.innerHTML=`<h2>${r.nom}</h2><p class="sub">Darslik, ${r.bet}-bet</p>\n  <div class="card"><b>📌 Qisqa tushuntirish</b><p>${esc(z.qisqa||\'\')}</p></div>\n  <div class="card"><b>⚡ Muhim faktlar</b><ul>${(z.faktlar||[]).map(f=>`<li>${esc(f)}</li>`).join(\'\')}</ul></div>\n  <div class="card"><b>✏️ Misol</b><p>${esc(z.misol||\'\')}</p></div>\n  <h2>Mustahkamlash: 5 savol</h2>`\n  +(z.test||[]).map((t,ti)=>`<div class="card"><b>${ti+1}. ${esc(t.savol)}</b>`+\n      t.variantlar.map((v,vi)=>`<button class="btn alt opt" onclick="javob(this,${vi},${t.togri},\'${(t.izoh||\'\').replace(/\'/g,\'\')}\')">${esc(v)}</button>`).join(\'\')+\n      `<p class="sub izoh"></p></div>`).join(\'\')\n  +`<div id="yakun"></div>\n  <div class="card"><b>Tushundingizmi?</b>\n  <button class="btn" onclick="bosh()">✅ Ha, tushundim</button>\n  <button class="btn alt" onclick="aiMavzu={id:${id},nom:\'${r.nom.replace(/\'/g,\'\')}\'};aiChat()">🤖 Yo\'q, AI tushuntirsin</button></div>\n  <button class="btn alt" onclick="fanlar()">← Mavzularga qaytish</button>`;\n  window.scrollTo(0,0);\n}\nasync function savollar(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>🤝 Savol-javob</h2>\n  <div class="card"><b>Savol berish</b>\n  <input id="sfan" placeholder="Fan (masalan: Fizika)">\n  <input id="smatn" placeholder="Savolingizni yozing">\n  <button class="btn" onclick="savolBer()">Yuborish</button>\n  <p class="sub">Javob bergan odam koinni siz "Foydali" deb belgilasangiz oladi.</p></div>\n  <div id="savolroyxat"><p class="sub">Yuklanmoqda...</p></div>`;\n  const r=await api(\'/api/savollar\',{});\n  const el=document.getElementById(\'savolroyxat\'); if(!el)return;\n  el.innerHTML=(r.royxat&&r.royxat.length)?r.royxat.map(q=>`<div class="card">\n    <b>[${esc(q.fan)}]</b> ${esc(q.text)} ${q.status==\'yechildi\'?\'<span class="badge">✅ yechim topildi</span>\':\'\'}\n    <p class="sub">${esc(q.muallif||\'\')}</p>\n    ${(q.javoblar||[]).map(a=>`<div style="background:#FAF7F0;border-radius:12px;padding:10px;margin:6px 0">\n      ${a.foydali?\'⭐ \':\'\'}${esc(a.text)}<p class="sub">${esc(a.muallif||\'\')}</p>\n      ${q.meniki&&!a.foydali&&q.status!=\'yechildi\'?`<button class="btn alt" onclick="foydali(${a.id})">✅ Foydali, koin berilsin</button>`:\'\'}\n    </div>`).join(\'\')}\n    ${!q.meniki&&q.status!=\'yechildi\'?`<input id="javob${q.id}" placeholder="Javobingiz (kamida 15 harf)">\n    <button class="btn alt" onclick="javobYoz(${q.id})">Javob yozish</button>`:\'\'}\n  </div>`).join(\'\'):\'<p class="sub">Hali savol yo\\\'q. Birinchi bo\\\'lib bering!</p>\';\n}\nasync function savolBer(){\n  const fan=document.getElementById(\'sfan\').value.trim(), text=document.getElementById(\'smatn\').value.trim();\n  if(!fan||text.length<10){alert(\'Fan va savolni to\\\'liq yozing\');return;}\n  await api(\'/api/savol_qosh\',{fan:fan,text:text}); savollar();\n}\nasync function javobYoz(qid){\n  const text=document.getElementById(\'javob\'+qid).value.trim();\n  const r=await api(\'/api/javob_yoz\',{qid:qid,text:text});\n  alert(r.ok?"Javob yuborildi! Savol egasi foydali deb belgilasa +10 koin olasiz.":(r.xato||\'Xato\'));\n  savollar();\n}\nasync function foydali(aid){await api(\'/api/foydali\',{aid:aid}); savollar();}\nasync function reyting(){\n  const r=await api(\'/api/reyting\',{});\n  const el=document.getElementById(\'reyting\'); if(!el)return;\n  el.innerHTML=\'<b>🏆 \'+ME.sinf+\'-sinf reytingi</b>\'\n    +((r.royxat||[]).map((x,i)=>`<p>${i+1}. ${esc(x.name)} — <span class="coin">🪙 ${x.coins}</span></p>`).join(\'\')||\'<p class="sub">Hali yo\\\'q</p>\')\n    +`<p class="sub">Sizning o\'rningiz: <b>${r.orin||\'-\'}</b></p>`;\n}\nasync function kutubxonachi(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>📚 Kutubxonachi paneli</h2><div id="kpanel"><p class="sub">Yuklanmoqda...</p></div>`;\n  const r=await api(\'/api/kutubxona\',{});\n  const el=document.getElementById(\'kpanel\'); if(!el)return;\n  const tugma={tekshiruvda:[[\'tasdiq\',\'✅ Tasdiqlash (+5 koin egasiga)\'],[\'rad\',\'❌ Rad etish\']],\n    yolda:[[\'qabul\',\'📥 Kitob qabul qilindi\']],\n    kutubxonada:[[\'topshir\',\'🤲 O\\\'quvchiga topshirildi\']],\n    berildi:[[\'qaytar\',\'↩️ Qaytarildi\']]};\n  const holat={tekshiruvda:\'tekshiruvda\',yolda:\'kutubxonaga yo\\\'lda\',kutubxonada:\'kutubxonada\',berildi:\'o\\\'quvchida\',mavjud:\'mavjud\'};\n  el.innerHTML=(r.royxat&&r.royxat.length)?r.royxat.map(b=>`<div class="card">\n    <b>📖 ${esc(b.title)}</b> — ${esc(b.author)}<p class="sub">Holati: ${holat[b.status]||b.status} · Egasi: ${esc(b.egasi||\'\')}</p>\n    ${(tugma[b.status]||[]).map(([a,t])=>`<button class="btn alt" onclick="kitobHarakat(${b.id},\'${a}\')">${t}</button>`).join(\'\')}\n  </div>`).join(\'\'):\'<p class="sub">Hozircha ish yo\\\'q.</p>\';\n}\nasync function kitobHarakat(id,amal){await api(\'/api/kutubxona_harakat\',{id:id,amal:amal}); kutubxonachi();}\nfunction quiz(){\n  const hammasi=[];\n  Object.keys(KONTENT).forEach(f=>KONTENT[f].forEach(m=>m.test.forEach(t=>hammasi.push({...t,fan:f}))));\n  const tanlangan=hammasi.sort(()=>Math.random()-0.5).slice(0,5);\n  const sana=new Date().toISOString().slice(0,10);\n  testHolat={javob:0,togri:0,fan:\'Quiz\',mavzu:sana,jami:tanlangan.length};\n  E.innerHTML=`<h2>🎲 Aralash quiz</h2><p class="sub">5 ta tasodifiy savol. Koin kuniga bir marta beriladi.</p>`\n   +tanlangan.map((t,ti)=>`<div class="card"><b>${ti+1}. [${t.fan}] ${esc(t.savol)}</b>`+\n      t.variantlar.map((v,vi)=>`<button class="btn alt opt" onclick="javob(this,${vi},${t.togri},\'${(t.izoh||\'\').replace(/\'/g,\'\')}\')">${esc(v)}</button>`).join(\'\')+\n      `<p class="sub izoh"></p></div>`).join(\'\')\n   +`<div id="yakun"></div><button class="btn alt" onclick="bosh()">← Bosh sahifa</button>`;\n  window.scrollTo(0,0);\n}\nboshlanish();\n</script></body></html>\n'
+MINIAPP_HTML = '<!DOCTYPE html><html lang="uz"><head><meta charset="UTF-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">\n<title>Darsdosh</title><script src="https://telegram.org/js/telegram-web-app.js"></script>\n<style>\n*{box-sizing:border-box;font-family:-apple-system,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}\nbody{margin:0;background:linear-gradient(180deg,#EEF0FF 0,#FAF7F0 260px);color:#1c1c28;padding:16px 16px 110px;min-height:100vh}\nh1{font-size:40px;margin:14px 0;color:#24307A;letter-spacing:2px}\nh2{font-size:24px;color:#1E2761;margin:14px 0 8px}\n.sub{color:#7a7a8c;line-height:1.55;font-size:14px}\n.card{background:#fff;border-radius:22px;padding:18px;margin:12px 0;box-shadow:0 6px 20px rgba(36,48,122,.09)}\n.btn{display:block;width:100%;padding:16px;border:0;border-radius:16px;background:linear-gradient(135deg,#2B3A9E,#24307A);color:#fff;font-size:16px;font-weight:700;margin:8px 0;cursor:pointer;box-shadow:0 6px 16px rgba(36,48,122,.25)}\n.btn:active{transform:scale(.98)}\n.btn.alt{background:#EEF0FA;color:#24307A;box-shadow:none}\n.btn.sel{background:linear-gradient(135deg,#F2C94C,#E8B93E);color:#111}\n.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}\n.tile{border:0;border-radius:24px;padding:22px 12px;cursor:pointer;text-align:left;color:#fff;box-shadow:0 8px 20px rgba(0,0,0,.14)}\n.tile:active{transform:scale(.97)}\n.tile .ic{font-size:36px;display:block;margin-bottom:10px}\n.tile b{font-size:16px;line-height:1.3}\n.tile:nth-child(4n+1){background:linear-gradient(135deg,#5B6CFF,#24307A)}\n.tile:nth-child(4n+2){background:linear-gradient(135deg,#FF9A5A,#F26D3D)}\n.tile:nth-child(4n+3){background:linear-gradient(135deg,#2EC4A6,#14957B)}\n.tile:nth-child(4n+4){background:linear-gradient(135deg,#B45CFF,#7B2CBF)}\n.hero{background:linear-gradient(135deg,#24307A,#4A5BD8);border-radius:26px;padding:22px;color:#fff;box-shadow:0 12px 28px rgba(36,48,122,.35);margin:6px 0 4px}\n.hero h2{color:#fff;margin:0 0 6px;font-size:27px}\n.hero .sub{color:#C9D1FF}\n.hero .coinbig{font-size:34px;font-weight:800;color:#FFD94D;margin-top:10px}\n.row{display:flex;gap:8px;flex-wrap:wrap}.row .btn{flex:1;min-width:64px}\n.tabs{display:flex;gap:6px;margin:12px 0;background:#fff;padding:5px;border-radius:16px;box-shadow:0 4px 14px rgba(36,48,122,.08)}\n.tabs button{flex:1;padding:11px 2px;border-radius:12px;border:0;background:transparent;color:#24307A;font-weight:700;font-size:14px}\n.tabs button.on{background:#24307A;color:#fff}\nli{margin:9px 0;line-height:1.55}\n.coin{color:#B8860B;font-weight:800}\n.opt{text-align:left}.ok{background:#2E9E5B!important;color:#fff!important}.bad{background:#D64545!important;color:#fff!important}\n.nav{position:fixed;left:12px;right:12px;bottom:14px;background:rgba(255,255,255,.96);display:flex;padding:8px;gap:4px;border-radius:24px;box-shadow:0 10px 30px rgba(20,25,70,.22);z-index:15}\n.nav button{flex:1;padding:10px 1px;border:0;border-radius:16px;background:transparent;color:#24307A;font-weight:700;font-size:11px;line-height:1.5}\n.nav button:active{background:#EEF0FA}\n.hide{display:none}\ninput{width:100%;padding:15px;border:2px solid #E3E6F5;border-radius:16px;font-size:16px;margin:6px 0;background:#fff;outline:none}\ninput:focus{border-color:#5B6CFF}\n.badge{background:#E8B93E;color:#111;border-radius:20px;padding:3px 10px;font-size:13px;font-weight:800}\n.band{background:#eee;color:#888}\n.chat{display:flex;flex-direction:column;gap:8px;margin:12px 0}\n.msg{max-width:85%;padding:13px 16px;border-radius:20px;line-height:1.5;white-space:pre-wrap;word-break:break-word}\n.msg.men{align-self:flex-end;background:linear-gradient(135deg,#2B3A9E,#24307A);color:#fff;border-bottom-right-radius:6px}\n.msg.ai{align-self:flex-start;background:#fff;box-shadow:0 4px 14px rgba(36,48,122,.1);border-bottom-left-radius:6px}\n.sendrow{position:fixed;left:0;right:0;bottom:86px;background:#FAF7F0;display:flex;gap:8px;padding:10px 16px 22px;z-index:20}\n.sendrow input{flex:1;margin:0}.sendrow button{width:64px;margin:0}\n.chathead{display:flex;align-items:center;gap:8px}\n.chathead h2{flex:1;margin:0}\n.iconbtn{border:0;background:#fff;color:#24307A;border-radius:14px;padding:11px 15px;font-size:17px;font-weight:700;box-shadow:0 4px 14px rgba(36,48,122,.1)}\n.dots span{display:inline-block;width:8px;height:8px;border-radius:50%;background:#24307A;margin:0 2px;animation:sakrash 1.2s infinite}\n.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}\n@keyframes sakrash{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-6px);opacity:1}}\n.chatrow{display:block;width:100%;text-align:left;background:#fff;border:0;border-radius:18px;padding:16px;margin:8px 0;box-shadow:0 4px 14px rgba(36,48,122,.08);font-size:15px}\nbody{overflow-x:hidden}svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;max-width:100%}.tile .ic{display:flex;margin-bottom:12px}.tile .ic svg{width:36px;height:36px}.nav svg{width:23px;height:23px;display:block;margin:0 auto 3px}.coinbig svg{width:30px;height:30px;vertical-align:-4px}.card,.tile,.btn,.chatrow,h1,h2,p,li,b{overflow-wrap:break-word}.btn{white-space:normal;line-height:1.35;min-width:0}.row .btn{min-width:0;padding:13px 6px;font-size:14.5px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{min-width:0;padding:20px 14px}.tile b{display:block;font-size:15.5px}.nav button{min-width:0;font-size:10.5px;padding:9px 0}.tabs button{min-width:0;overflow-wrap:break-word;padding:11px 1px}input{min-width:0}</style></head><body>\n<div id="ekran"></div>\n<div class="nav hide" id="nav">\n<button onclick="bosh()"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>Bosh</button><button onclick="fanlar()"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Fanlar</button>\n<button onclick="savollar()"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.8 15.3c2 .6 3.3 2.1 3.8 4.7"/></svg>Savollar</button><button onclick="kitoblar()"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Kitoblar</button><button onclick="aiMenyu()"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z"/><path d="M18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>AI</button><button onclick="profil()"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c.9-4 3.9-6 7.5-6s6.6 2 7.5 6"/></svg>Profil</button>\n</div>\n<script>\nconst tg=window.Telegram?.WebApp; tg?.ready(); tg?.expand();\nconst IC={bosh:`<svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>`,kitob:`<svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>`,savol:`<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.8 15.3c2 .6 3.3 2.1 3.8 4.7"/></svg>`,ai:`<svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z"/><path d="M18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>`,profil:`<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c.9-4 3.9-6 7.5-6s6.6 2 7.5 6"/></svg>`,tiklash:`<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.3L3 8"/><path d="M3 3v5h5"/></svg>`,qadam:`<svg viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11"/><circle cx="4.5" cy="6" r="1.3"/><circle cx="4.5" cy="12" r="1.3"/><circle cx="4.5" cy="18" r="1.3"/></svg>`,fakt:`<svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/></svg>`,test:`<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>`,matem:`<svg viewBox="0 0 24 24"><path d="M18.5 5H7l6.5 7L7 19h11.5"/></svg>`,til:`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>`,fizika:`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="9.5" ry="4"/><ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(120 12 12)"/></svg>`,kimyo:`<svg viewBox="0 0 24 24"><path d="M10 3h4M10 3v6l-5.4 9A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7.6 15h8.8"/></svg>`,tarix:`<svg viewBox="0 0 24 24"><path d="M3 21h18M5 21v-7M9.7 21v-7M14.3 21v-7M19 21v-7"/><path d="M2.5 14 12 5l9.5 9z"/></svg>`,bio:`<svg viewBox="0 0 24 24"><path d="M5 19C5 10.5 11.5 4.5 20 4c-.5 8.5-6.5 15-15 15z"/><path d="M5 19c2.8-5.8 6.8-9.3 11-11"/></svg>`,koin:`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/></svg>`};const FANIC={Matematika:IC.matem,"Ingliz tili":IC.til,Fizika:IC.fizika,Kimyo:IC.kimyo,Tarix:IC.tarix,Biologiya:IC.bio};\nconst KONTENT={"Matematika": [{"nom": "Hosila", "qisqa": ["Hosila funksiyaning o\'zgarish tezligini bildiradi.", "(x^n)\' = n·x^(n-1)", "O\'zgarmas sonning hosilasi 0 ga teng."], "qadamlar": ["Darajani oldinga ko\'paytuvchi qilib tushiring.", "Darajani 1 ga kamaytiring.", "O\'zgarmas had yo\'qoladi."], "faktlar": ["(x^3)\' = 3x^2", "(5x)\' = 5", "(7)\' = 0"], "test": [{"savol": "(x^4)\' nechaga teng?", "variantlar": ["4x^3", "x^3", "4x", "x^5"], "togri": 0, "izoh": "Daraja 4 oldinga tushadi, daraja 3 bo\'ladi."}, {"savol": "(3x^2)\' nechaga teng?", "variantlar": ["3x", "6x", "6x^2", "x"], "togri": 1, "izoh": "3·2=6, daraja 1 ga kamayadi: 6x."}, {"savol": "(10)\' nechaga teng?", "variantlar": ["10", "1", "0", "x"], "togri": 2, "izoh": "O\'zgarmas son o\'zgarmaydi, tezligi 0."}]}, {"nom": "Integral", "qisqa": ["Integral hosilaning teskarisi: yuzani topadi.", "∫x^n dx = x^(n+1)/(n+1) + C", "Oxiriga +C qo\'shish shart."], "qadamlar": ["Darajani 1 ga oshiring.", "Yangi darajaga bo\'ling.", "+C yozishni unutmang."], "faktlar": ["∫x dx = x^2/2 + C", "∫5 dx = 5x + C"], "test": [{"savol": "∫x^2 dx = ?", "variantlar": ["2x + C", "x^3/3 + C", "x^3 + C", "x/3 + C"], "togri": 1, "izoh": "Daraja 3 bo\'ladi va 3 ga bo\'linadi."}, {"savol": "∫7 dx = ?", "variantlar": ["7x + C", "7 + C", "x + C", "0"], "togri": 0, "izoh": "O\'zgarmas son x ga ko\'payadi."}, {"savol": "Nega +C yoziladi?", "variantlar": ["Bezash uchun", "Hosilada o\'zgarmas yo\'qolgani uchun", "Majburiy emas", "Xato"], "togri": 1, "izoh": "Har xil o\'zgarmaslar bir xil hosila beradi."}]}, {"nom": "Logarifm", "qisqa": ["log_a(b) — a ni nechanchi darajaga ko\'tarsak b chiqadi, shuni bildiradi.", "log_2(8) = 3, chunki 2^3 = 8.", "Ko\'paytma logarifmi yig\'indiga aylanadi."], "qadamlar": ["Asosni yozing.", "Natija qaysi daraja ekanini toping.", "Tekshiring: asos^javob = son bo‘lishi kerak."], "faktlar": ["log_3(9)=2", "log_10(1000)=3", "ln e = 1"], "test": [{"savol": "log_2(16) = ?", "variantlar": ["4", "8", "2", "16"], "togri": 0, "izoh": "2^4=16."}, {"savol": "log_5(25) = ?", "variantlar": ["5", "2", "25", "1"], "togri": 1, "izoh": "5^2=25."}, {"savol": "log_10(100) = ?", "variantlar": ["10", "100", "2", "1"], "togri": 2, "izoh": "10^2=100."}]}, {"nom": "Trigonometriya", "qisqa": ["sin^2x + cos^2x = 1 — asosiy ayniyat.", "sin 30° = 1/2, cos 60° = 1/2.", "tg x = sin x / cos x."], "qadamlar": ["Burchakni aniqlang.", "Jadval qiymatini eslang.", "Ayniyat bilan tekshiring."], "faktlar": ["sin 90° = 1", "cos 0° = 1", "tg 45° = 1"], "test": [{"savol": "sin 30° = ?", "variantlar": ["1/2", "1", "0", "√3/2"], "togri": 0, "izoh": "30 gradusda sinus yarmiga teng."}, {"savol": "sin^2x+cos^2x = ?", "variantlar": ["0", "2", "1", "x"], "togri": 2, "izoh": "Asosiy trigonometrik ayniyat."}, {"savol": "tg 45° = ?", "variantlar": ["0", "1", "1/2", "2"], "togri": 1, "izoh": "sin va cos teng bo\'lgani uchun nisbat 1."}]}, {"nom": "Ehtimollik", "qisqa": ["Ehtimollik = qulay holatlar / barcha holatlar.", "Qiymati 0 bilan 1 orasida bo\'ladi.", "Tanga tashlashda gerb ehtimoli 1/2."], "qadamlar": ["Barcha holatlarni sanang.", "Qulay holatlarni sanang.", "Bo\'ling."], "faktlar": ["P = m/n", "0 ≤ P ≤ 1"], "test": [{"savol": "Tanga tashlansa gerb ehtimoli?", "variantlar": ["1", "1/2", "1/4", "0"], "togri": 1, "izoh": "2 holatdan 1 tasi qulay."}, {"savol": "Kubikda 6 chiqish ehtimoli?", "variantlar": ["1/6", "1/2", "6", "1"], "togri": 0, "izoh": "6 holatdan 1 tasi."}, {"savol": "Ehtimollik 1,5 bo‘lishi mumkinmi?", "variantlar": ["Ha", "Yo\'q"], "togri": 1, "izoh": "Ehtimollik 1 dan oshmaydi."}]}], "Ingliz tili": [{"nom": "Present Perfect", "qisqa": ["O\'tgan ish, natijasi hozir muhim bo\'lsa ishlatiladi.", "have/has + V3 (uchinchi shakl).", "already, just, ever, never bilan ko\'p keladi."], "qadamlar": ["Ega I/you/we/they bo\'lsa have, he/she/it bo\'lsa has.", "Fe\'lning 3-shaklini qo\'ying.", "Vaqt aniq aytilmasligi kerak."], "faktlar": ["I have finished.", "She has just come.", "Have you ever been to London?"], "test": [{"savol": "She ___ her homework already.", "variantlar": ["have done", "has done", "did do", "does"], "togri": 1, "izoh": "She bilan has ishlatiladi."}, {"savol": "I have ___ seen this film.", "variantlar": ["ever", "never", "yesterday", "ago"], "togri": 1, "izoh": "Inkor ma\'noda never keladi."}, {"savol": "Present Perfect formulasi?", "variantlar": ["have/has + V3", "will + V1", "am + V-ing", "did + V1"], "togri": 0, "izoh": "have/has va fe\'lning 3-shakli."}]}, {"nom": "Conditionals", "qisqa": ["Shart gaplar: If + shart, natija.", "1-tur: If + Present Simple, will + V1.", "2-tur: If + Past Simple, would + V1."], "qadamlar": ["Shart realmi yoki xayoliymi, aniqlang.", "Real bo\'lsa 1-tur, xayoliy bo\'lsa 2-tur.", "If qismida will ishlatilmaydi."], "faktlar": ["If it rains, I will stay home.", "If I were rich, I would travel."], "test": [{"savol": "If it rains tomorrow, we ___ at home.", "variantlar": ["will stay", "would stay", "stay yesterday", "stayed"], "togri": 0, "izoh": "Real shart: will ishlatiladi."}, {"savol": "If I ___ you, I would study more.", "variantlar": ["am", "were", "will be", "be"], "togri": 1, "izoh": "2-turda were ishlatiladi."}, {"savol": "If qismida qaysi ishlatilmaydi?", "variantlar": ["Present Simple", "Past Simple", "will"], "togri": 2, "izoh": "If dan keyin will qo\'yilmaydi."}]}, {"nom": "Passive Voice", "qisqa": ["Ish kim tomonidan qilingani emas, o\'zi muhim bo\'lsa ishlatiladi.", "be + V3 formulasi.", "Zamon be fe\'lida ko\'rinadi."], "qadamlar": ["Obyektni gap boshiga oling.", "Zamonga mos be qo\'ying.", "Fe\'lning 3-shaklini yozing."], "faktlar": ["The house was built in 2020.", "English is spoken here."], "test": [{"savol": "The letter ___ yesterday.", "variantlar": ["sent", "was sent", "sends", "send"], "togri": 1, "izoh": "O\'tgan zamon passivi: was + V3."}, {"savol": "Passive formulasi?", "variantlar": ["be + V3", "have + V1", "will + be", "do + V3"], "togri": 0, "izoh": "be fe\'li va 3-shakl."}, {"savol": "This book ___ by many students.", "variantlar": ["read", "is read", "reads", "reading"], "togri": 1, "izoh": "Hozirgi zamon passivi: is + V3."}]}, {"nom": "Reported Speech", "qisqa": ["Birovning gapini yetkazishda zamon bir qadam orqaga suriladi.", "Present Simple → Past Simple.", "today → that day, tomorrow → the next day."], "qadamlar": ["Aytgan odamning gapini oling.", "Zamonni orqaga suring.", "Olmosh va vaqt so\'zlarini o\'zgartiring."], "faktlar": ["He said he was busy.", "She said she would come."], "test": [{"savol": "He said: \'I am tired\' → He said he ___ tired.", "variantlar": ["is", "was", "am", "be"], "togri": 1, "izoh": "Present Past ga aylanadi."}, {"savol": "\'I will help\' → He said he ___ help.", "variantlar": ["will", "would", "can", "shall"], "togri": 1, "izoh": "will would ga aylanadi."}, {"savol": "tomorrow reported speechda?", "variantlar": ["that day", "the next day", "yesterday", "today"], "togri": 1, "izoh": "Ertaga keyingi kunga aylanadi."}]}, {"nom": "Modal fe\'llar", "qisqa": ["can — qila olish, must — shart, should — maslahat.", "Modal dan keyin fe\'l to siz keladi.", "Uchinchi shaxsda s qo\'shilmaydi."], "qadamlar": ["Ma\'noni aniqlang: imkoniyat, majburiyat yoki maslahat.", "Modal ni tanlang.", "Fe\'lni asosiy shaklda qo\'ying."], "faktlar": ["You should rest.", "He can swim.", "We must go."], "test": [{"savol": "You look tired. You ___ rest.", "variantlar": ["should", "must to", "cans", "should to"], "togri": 0, "izoh": "Maslahat uchun should."}, {"savol": "He ___ speak English well.", "variantlar": ["cans", "can", "can to", "is can"], "togri": 1, "izoh": "can dan keyin s ham, to ham yo\'q."}, {"savol": "Students ___ wear uniform. (qoida)", "variantlar": ["should to", "must", "can to", "mights"], "togri": 1, "izoh": "Majburiyat: must."}]}]};\nlet ME={name:tg?.initDataUnsafe?.user?.first_name||"Mehmon",coins:0,sinf:null,role:null};\nlet tanlov={role:"oquvchi",sinf:11};\nlet testHolat={javob:0,togri:0,fan:"",mavzu:"",jami:0};\nconst E=document.getElementById(\'ekran\');\nasync function api(yol,body){\n  try{const r=await fetch(yol,{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},\n    body:JSON.stringify({initData:tg?.initData||"",...body})});return await r.json();}catch(e){return {};}\n}\nasync function boshlanish(){\n  const m=await api(\'/api/me\',{});\n  if(m&&m.sinf){ME={...ME,...m};bosh();}else salom();\n}\nfunction salom(){\n  document.getElementById(\'nav\').classList.add(\'hide\');\n  E.innerHTML=`<h1>DARSDOSH</h1><p class="sub">Assalomu alaykum, ${ME.name}! 👋<br>\n  Qolib ketgan mavzuni tez tiklang, qiyinini qadam-baqadam tushuning, test bilan sinang va koin yig\'ing.</p>\n  <div class="card"><b>Siz kimsiz?</b><div class="row" id="rol"></div></div>\n  <div class="card"><b>Nechanchi sinf?</b><div class="row" id="sinf"></div></div>\n  <button class="btn" onclick="boshlash()">Boshlash 🚀</button>`;\n  chiz();\n}\nfunction chiz(){\n  document.getElementById(\'rol\').innerHTML=[["oquvchi","🎓 O\'quvchi"],["oqituvchi","👩\u200d🏫 O\'qituvchi"],["kutubxonachi","📚 Kutubxonachi"]]\n    .map(([v,t])=>`<button class="btn alt ${tanlov.role==v?\'sel\':\'\'}" onclick="tanlov.role=\'${v}\';chiz()">${t}</button>`).join(\'\');\n  document.getElementById(\'sinf\').innerHTML=[6,7,8,9,10,11]\n    .map(s=>`<button class="btn alt ${tanlov.sinf==s?\'sel\':\'\'}" onclick="tanlov.sinf=${s};chiz()">${s}</button>`).join(\'\');\n}\nasync function boshlash(){ME={...ME,...tanlov};await api(\'/api/profile\',{role:tanlov.role,sinf:tanlov.sinf});bosh();}\nasync function bosh(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  const m=await api(\'/api/me\',{}); if(m&&m.coins!==undefined)ME={...ME,...m};\n  if(ME.role==\'oqituvchi\'){oqituvchi();return;}\n  if(ME.role==\'kutubxonachi\'){kutubxonachi();return;}\n  E.innerHTML=`<div class="hero"><h2>Salom, ${ME.name}! 👋</h2>\n  <p class="sub">${ME.sinf}-sinf · Bugun qaysi mavzuni yengamiz?</p>\n  <div class="coinbig">${IC.koin} ${ME.coins||0}</div></div>\n  <div class="grid">\n   <button class="tile" onclick="fanlar()"><span class="ic">${IC.tiklash}</span><b>Mavzuni tiklash</b></button>\n   <button class="tile" onclick="fanlar()"><span class="ic">${IC.qadam}</span><b>Qadam-baqadam</b></button>\n   <button class="tile" onclick="fanlar()"><span class="ic">${IC.fakt}</span><b>Tezkor faktlar</b></button>\n   <button class="tile" onclick="fanlar()"><span class="ic">${IC.test}</span><b>Test bilan sinash</b></button>\n  </div>\n  <button class="btn" onclick="quiz()">🎲 Aralash quiz (5 savol)</button>\n  <div class="card"><b>📈 Natijalarim</b><div id="natija"><p class="sub">Yuklanmoqda...</p></div></div>\n  <p class="sub">Demo kontent: 11-sinf Matematika va Ingliz tili to\'liq tayyor.</p>`;\n  const r=await api(\'/api/results\',{});\n  const el=document.getElementById(\'natija\'); if(!el)return;\n  if(!r.royxat||!r.royxat.length){el.innerHTML=\'<p class="sub">Hali test ishlamadingiz. Birinchi testni ishlab, koin yig\\\'ing!</p>\';return;}\n  el.innerHTML=r.royxat.map(x=>`<p>${x.fan} · ${x.mavzu} — <b>${x.togri}/${x.jami}</b></p>`).join(\'\')\n    +`<p class="sub">O\'rtacha natija: <b>${r.ortacha}%</b></p>`;\n}\nasync function oqituvchi(){\n  E.innerHTML=`<h2>👩\u200d🏫 O\'qituvchi paneli</h2><p class="sub">${ME.sinf}-sinf bo\'yicha tahlil</p><div id="tahlil"><p class="sub">Yuklanmoqda...</p></div>`;\n  const r=await api(\'/api/teacher\',{sinf:ME.sinf});\n  const el=document.getElementById(\'tahlil\'); if(!el)return;\n  let h=\'<div class="card"><b>📊 Eng qiyin mavzular</b>\';\n  h+=(r.mavzular&&r.mavzular.length)?r.mavzular.map(x=>`<p>${x.fan} · ${x.mavzu} — o\'rtacha <b>${x.foiz}%</b> (${x.soni} urinish)</p>`).join(\'\'):\'<p class="sub">Hali ma\\\'lumot yo\\\'q. O\\\'quvchilar test ishlagach chiqadi.</p>\';\n  h+=\'</div><div class="card"><b>🧑\u200d🎓 E\\\'tibor kerak o\\\'quvchilar</b>\';\n  h+=(r.oquvchilar&&r.oquvchilar.length)?r.oquvchilar.map(x=>`<p>${x.name} — o\'rtacha <b>${x.foiz}%</b></p>`).join(\'\'):\'<p class="sub">Hali ma\\\'lumot yo\\\'q.</p>\';\n  el.innerHTML=h+\'</div>\';\n}\nfunction fanlar(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>📕 Darslikdan mavzu qidirish</h2>\n  <input placeholder="Mavzu nomini yozing, masalan: hosila" oninput="darslikQidir(this.value)">\n  <div id="qidiruv"></div><h2>Fan tanlang</h2><div class="grid">`\n   +Object.keys(KONTENT).map(f=>`<button class="tile" onclick="mavzular(\'${f}\')"><span class="ic">${FANIC[f]||IC.kitob}</span><b>${f}</b></button>`).join(\'\')\n   +["Fizika","Kimyo","Tarix","Biologiya"].map(f=>`<button class="tile" onclick="alert(\'Tez orada qo\\\\\'shiladi\')"><span class="ic">${FANIC[f]||IC.kitob}</span><b>${f}</b><br><span class="sub">tez orada</span></button>`).join(\'\')\n   +`</div>`;\n  darslikQidir(\'\');\n}\nfunction mavzular(fan){\n  E.innerHTML=`<h2>${fan}</h2>`+KONTENT[fan].map((m,i)=>\n   `<button class="btn alt" onclick="mavzu(\'${fan}\',${i},\'qisqa\')">${i+1}. ${m.nom}</button>`).join(\'\');\n}\nfunction mavzu(fan,i,yorliq){\n  const m=KONTENT[fan][i]; let ich=\'\';\n  if(yorliq==\'qisqa\')ich=\'<ul>\'+m.qisqa.map(x=>`<li>${x}</li>`).join(\'\')+\'</ul>\';\n  if(yorliq==\'qadam\')ich=\'<ol>\'+m.qadamlar.map(x=>`<li>${x}</li>`).join(\'\')+\'</ol>\';\n  if(yorliq==\'fakt\')ich=\'<ul>\'+m.faktlar.map(x=>`<li><b>${x}</b></li>`).join(\'\')+\'</ul>\';\n  if(yorliq==\'test\'){\n    testHolat={javob:0,togri:0,fan:fan,mavzu:m.nom,jami:m.test.length};\n    ich=m.test.map((t,ti)=>`<div class="card"><b>${ti+1}. ${t.savol}</b>`+\n      t.variantlar.map((v,vi)=>`<button class="btn alt opt" onclick="javob(this,${vi},${t.togri},\'${t.izoh.replace(/\'/g,"")}\')">${v}</button>`).join(\'\')+\n      `<p class="sub izoh"></p></div>`).join(\'\')+\'<div id="yakun"></div>\';\n  }\n  E.innerHTML=`<h2>${m.nom}</h2><div class="tabs">`\n   +[[\'qisqa\',\'Qisqa\'],[\'qadam\',\'Qadamlar\'],[\'fakt\',\'Faktlar\'],[\'test\',\'Test\']]\n    .map(([v,t])=>`<button class="${yorliq==v?\'on\':\'\'}" onclick="mavzu(\'${fan}\',${i},\'${v}\')">${t}</button>`).join(\'\')\n   +`</div>${yorliq==\'test\'?ich:\'<div class="card">\'+ich+\'</div>\'}\n   <button class="btn alt" onclick="mavzular(\'${fan}\')">← Mavzularga qaytish</button>`;\n  window.scrollTo(0,0);\n}\nasync function javob(btn,tan,togri,izoh){\n  const karta=btn.parentElement;\n  karta.querySelectorAll(\'button\').forEach(b=>b.disabled=true);\n  btn.classList.add(tan==togri?\'ok\':\'bad\');\n  if(tan!=togri)karta.querySelectorAll(\'button\')[togri].classList.add(\'ok\');\n  karta.querySelector(\'.izoh\').textContent=(tan==togri?\'✅ To‘g‘ri! \':\'❌ Nega xato? \')+izoh;\n  testHolat.javob++; if(tan==togri)testHolat.togri++;\n  if(testHolat.javob==testHolat.jami){\n    const r=await api(\'/api/test\',{fan:testHolat.fan,mavzu:testHolat.mavzu,togri:testHolat.togri,jami:testHolat.jami});\n    const foiz=Math.round(testHolat.togri/testHolat.jami*100);\n    document.getElementById(\'yakun\').innerHTML=`<div class="card" style="text-align:center">\n      <h2>${testHolat.togri}/${testHolat.jami} · ${foiz}%</h2>\n      <p class="sub">${r.koin?(\'🪙 +\'+r.koin+\' koin oldingiz!\'):\'Bu mavzu uchun koin avval olingan, lekin mashq foydali!\'}</p>\n      <button class="btn" onclick="bosh()">Bosh sahifaga</button></div>`;\n    if(r.koin)ME.coins=(ME.coins||0)+r.koin;\n  }\n}\nasync function kitoblar(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>📖 Kitoblar katalogi</h2><p class="sub">Almashinuv maktab kutubxonasi orqali o\'tadi.</p>\n  <div id="royxat"><p class="sub">Yuklanmoqda...</p></div>\n  <div class="card"><b>➕ Kitob qo\'shish</b><p class="sub">Kutubxonachi tasdiqlagach +5 koin beriladi.</p>\n  <input id="knom" placeholder="Kitob nomi"><input id="kmual" placeholder="Muallifi">\n  <button class="btn" onclick="kitobQosh()">Qo\'shish</button></div>`;\n  const r=await api(\'/api/books\',{});\n  const el=document.getElementById(\'royxat\'); if(!el)return;\n  if(!r.royxat||!r.royxat.length){el.innerHTML=\'<div class="card"><p class="sub">Katalog bo\\\'sh. Birinchi bo\\\'lib kitob qo\\\'shing!</p></div>\';return;}\n  el.innerHTML=r.royxat.map(b=>`<div class="card"><b>📖 ${b.title}</b> — ${b.author}\n    <span class="badge ${b.status==\'mavjud\'?\'\':\'band\'}">${{mavjud:\'mavjud\',tekshiruvda:\'tekshiruvda\',yolda:\'kutubxonaga yo\\\'lda\',kutubxonada:\'kutubxonada\',berildi:\'o\\\'quvchida\',band:\'band\'}[b.status]||b.status}</span>\n    ${b.status==\'mavjud\'&&!b.meniki?`<button class="btn alt" onclick="kitobSora(${b.id})">🙋 Menga kerak</button>`:\'\'}\n    ${b.meniki?\'<p class="sub">Sizning kitobingiz</p>\':\'\'}</div>`).join(\'\');\n}\nasync function kitobQosh(){\n  const nom=document.getElementById(\'knom\').value.trim(), mual=document.getElementById(\'kmual\').value.trim();\n  if(!nom||!mual){alert(\'Nom va muallifni yozing\');return;}\n  const r=await api(\'/api/book_add\',{title:nom,author:mual}); alert(r.ok?\'Kitob yuborildi! Kutubxonachi tasdiqlagach katalogda chiqadi. Kimdir olib o\'qisa, 10 coin olasiz.\':(r.xato||\'Xato\')); kitoblar();\n}\nasync function kitobSora(id){\n  const r=await api(\'/api/book_request\',{id:id});\n  alert(r.ok?"So\'rov yuborildi! Kitob egasi javob bersa, botdan xabar boradi.":"Bu kitob hozir band.");\n  kitoblar();\n}\nfunction profil(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>👤 Profilim</h2><div class="card">\n  <p><b>${ME.name}</b></p><p class="sub">${ME.role==\'oqituvchi\'?"O\'qituvchi":ME.role==\'kutubxonachi\'?\'Kutubxonachi\':"O\'quvchi"} · ${ME.sinf}-sinf</p>\n  <p class="coin">🪙 ${ME.coins||0} koin</p></div>\n  <div class="card" id="reyting"><p class="sub">Reyting yuklanmoqda...</p></div>\n  <button class="btn alt" onclick="tanlov={role:ME.role,sinf:ME.sinf};salom()">Rol va sinfni o\'zgartirish</button>`;\n  reyting();\n}\n\nlet aiChatId=null, aiBand=false;\nfunction esc(t){return t.replace(/&/g,\'&amp;\').replace(/</g,\'&lt;\')\n  .replace(/\\*\\*(.+?)\\*\\*/g,\'<b>$1</b>\').replace(/\\*(.+?)\\*/g,\'<i>$1</i>\');}\nfunction xabarQosh(matn,kim){\n  const el=document.getElementById(\'chat\'); if(!el)return null;\n  const d=document.createElement(\'div\'); d.className=\'msg \'+kim; d.innerHTML=esc(matn);\n  el.appendChild(d); window.scrollTo(0,document.body.scrollHeight); return d;\n}\nfunction klaviaturaMosla(){\n  const row=document.getElementById(\'sendrow\'); if(!row)return;\n  const vv=window.visualViewport;\n  if(vv){const farq=window.innerHeight-vv.height-vv.offsetTop;\n    row.style.bottom=(farq>0?farq+6:86)+\'px\';}\n}\nasync function aiChat(id){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  aiChatId=id||null;\n  E.innerHTML=`<div class="chathead">\n    <button class="iconbtn" onclick="aiMenyu()">☰</button>\n    <h2>🤖 AI yordamchi</h2>\n    <button class="iconbtn" onclick="aiMavzu=null;aiChat()">＋ Yangi</button></div>\n  <div class="chat" id="chat" style="padding-bottom:180px"><p class="sub">Yuklanmoqda...</p></div>\n  <div class="sendrow" id="sendrow">\n    <input id="aiyoz" placeholder="Savolingizni yozing..." autocomplete="off"\n      onkeydown="if(event.key==\'Enter\')aiYubor()" onfocus="setTimeout(klaviaturaMosla,300)">\n    <button class="btn" id="aibtn" onclick="aiYubor()">➤</button></div>`;\n  if(window.visualViewport){visualViewport.addEventListener(\'resize\',klaviaturaMosla);}\n  const r=await api(\'/api/ai_history\',{chat_id:aiChatId});\n  const el=document.getElementById(\'chat\'); if(!el)return;\n  el.innerHTML=\'\';\n  if(r.chat_id)aiChatId=r.chat_id;\n  if(r.xabarlar&&r.xabarlar.length){\n    r.xabarlar.forEach(x=>xabarQosh(x.text,x.role==\'user\'?\'men\':\'ai\'));\n  }else{\n    xabarQosh(aiMavzu?("\'"+aiMavzu.nom+"\' mavzusini birga tushunamiz. Qaysi joyi qiyin bo\'ldi? Yozing, qadam-baqadam tushuntiraman 😊")\n      :("Assalomu alaykum, "+ME.name+"! Qaysi mavzu qiyin bo\'layapti? Birga tushunamiz 😊"),\'ai\');\n  }\n  window.scrollTo(0,document.body.scrollHeight);\n}\nasync function aiMenyu(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>🤖 AI yordamchi</h2><p class="sub">Yangi suhbat boshlang yoki eskisini davom ettiring.</p>\n  <button class="btn" onclick="aiMavzu=null;aiChat()">＋ Yangi suhbat boshlash</button>\n  <div id="chatlar"><p class="sub">Yuklanmoqda...</p></div>`;\n  const r=await api(\'/api/ai_chats\',{});\n  const el=document.getElementById(\'chatlar\'); if(!el)return;\n  el.innerHTML=(r.chatlar&&r.chatlar.length)\n    ? r.chatlar.map(ch=>`<button class="chatrow" onclick="aiChat(${ch.id})">💬 ${esc(ch.title)}<br><span class="sub">${ch.sana}</span></button>`).join(\'\')\n    : \'<p class="sub">Hali suhbat yo\\\'q.</p>\';\n}\nasync function aiYubor(){\n  if(aiBand)return;\n  const inp=document.getElementById(\'aiyoz\'); const matn=inp.value.trim(); if(!matn)return;\n  inp.value=\'\'; aiBand=true;\n  document.getElementById(\'aibtn\').disabled=true;\n  xabarQosh(matn,\'men\');\n  const kut=xabarQosh(\'\',\'ai\');\n  if(kut)kut.innerHTML=\'<span class="dots"><span></span><span></span><span></span></span>\';\n  window.scrollTo(0,document.body.scrollHeight);\n  const r=await api(\'/api/ai\',{text:matn,chat_id:aiChatId,mavzu_id:aiMavzu?aiMavzu.id:null});\n  if(r.chat_id)aiChatId=r.chat_id;\n  if(kut)kut.innerHTML=esc(r.javob||"Kechirasiz, hozir javob bera olmadim. Birozdan keyin urinib ko\'ring.");\n  aiBand=false;\n  const btn=document.getElementById(\'aibtn\'); if(btn)btn.disabled=false;\n  window.scrollTo(0,document.body.scrollHeight);\n}\n\nlet aiMavzu=null;\nasync function darslikQidir(q){\n  const el=document.getElementById(\'qidiruv\'); if(!el)return;\n  const r=await api(\'/api/mavzu_qidir\',{q:q});\n  el.innerHTML=(r.royxat&&r.royxat.length)\n    ? r.royxat.map(t=>`<button class="btn alt" style="text-align:left" onclick="mavzuOch(${t.id})">📕 ${t.nom} <span class="sub">(${t.bet}-bet)</span></button>`).join(\'\')\n    : \'<p class="sub">Mavzu topilmadi. Boshqa so\\\'z bilan yozib ko\\\'ring.</p>\';\n}\nasync function mavzuOch(id){\n  E.innerHTML=\'<h2>📕 Mavzu tayyorlanmoqda...</h2><p class="sub">Birinchi marta ochilsa biroz kutiladi, keyin tayyor chiqadi.</p>\';\n  const r=await api(\'/api/mavzu\',{id:id});\n  if(r.xato||!r.izoh){E.innerHTML=`<h2>${r.nom||\'Mavzu\'}</h2><div class="card"><p>${r.xato||\'Xato chiqdi\'}</p></div>\n    <button class="btn alt" onclick="fanlar()">← Orqaga</button>`;return;}\n  const z=r.izoh;\n  testHolat={javob:0,togri:0,fan:r.fan,mavzu:r.nom,jami:(z.test||[]).length};\n  E.innerHTML=`<h2>${r.nom}</h2><p class="sub">Darslik, ${r.bet}-bet</p>\n  <div class="card"><b>📌 Qisqa tushuntirish</b><p>${esc(z.qisqa||\'\')}</p></div>\n  <div class="card"><b>⚡ Muhim faktlar</b><ul>${(z.faktlar||[]).map(f=>`<li>${esc(f)}</li>`).join(\'\')}</ul></div>\n  <div class="card"><b>✏️ Misol</b><p>${esc(z.misol||\'\')}</p></div>\n  <h2>Mustahkamlash: 5 savol</h2>`\n  +(z.test||[]).map((t,ti)=>`<div class="card"><b>${ti+1}. ${esc(t.savol)}</b>`+\n      t.variantlar.map((v,vi)=>`<button class="btn alt opt" onclick="javob(this,${vi},${t.togri},\'${(t.izoh||\'\').replace(/\'/g,\'\')}\')">${esc(v)}</button>`).join(\'\')+\n      `<p class="sub izoh"></p></div>`).join(\'\')\n  +`<div id="yakun"></div>\n  <div class="card"><b>Tushundingizmi?</b>\n  <button class="btn" onclick="bosh()">✅ Ha, tushundim</button>\n  <button class="btn alt" onclick="aiMavzu={id:${id},nom:\'${r.nom.replace(/\'/g,\'\')}\'};aiChat()">🤖 Yo\'q, AI tushuntirsin</button></div>\n  <button class="btn alt" onclick="fanlar()">← Mavzularga qaytish</button>`;\n  window.scrollTo(0,0);\n}\nasync function savollar(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>🤝 Savol-javob</h2>\n  <div class="card"><b>Savol berish</b>\n  <input id="sfan" placeholder="Fan (masalan: Fizika)">\n  <input id="smatn" placeholder="Savolingizni yozing">\n  <button class="btn" onclick="savolBer()">Yuborish</button>\n  <p class="sub">Javob bergan odam koinni siz "Foydali" deb belgilasangiz oladi.</p></div>\n  <div id="savolroyxat"><p class="sub">Yuklanmoqda...</p></div>`;\n  const r=await api(\'/api/savollar\',{});\n  const el=document.getElementById(\'savolroyxat\'); if(!el)return;\n  el.innerHTML=(r.royxat&&r.royxat.length)?r.royxat.map(q=>`<div class="card">\n    <b>[${esc(q.fan)}]</b> ${esc(q.text)} ${q.status==\'yechildi\'?\'<span class="badge">✅ yechim topildi</span>\':\'\'}\n    <p class="sub">${esc(q.muallif||\'\')}</p>\n    ${(q.javoblar||[]).map(a=>`<div style="background:#FAF7F0;border-radius:12px;padding:10px;margin:6px 0">\n      ${a.foydali?\'⭐ \':\'\'}${esc(a.text)}<p class="sub">${esc(a.muallif||\'\')}</p>\n      ${q.meniki&&!a.foydali&&q.status!=\'yechildi\'?`<button class="btn alt" onclick="foydali(${a.id})">✅ Foydali, koin berilsin</button>`:\'\'}\n    </div>`).join(\'\')}\n    ${!q.meniki&&q.status!=\'yechildi\'?`<input id="javob${q.id}" placeholder="Javobingiz (kamida 15 harf)">\n    <button class="btn alt" onclick="javobYoz(${q.id})">Javob yozish</button>`:\'\'}\n  </div>`).join(\'\'):\'<p class="sub">Hali savol yo\\\'q. Birinchi bo\\\'lib bering!</p>\';\n}\nasync function savolBer(){\n  const fan=document.getElementById(\'sfan\').value.trim(), text=document.getElementById(\'smatn\').value.trim();\n  if(!fan||text.length<10){alert(\'Fan va savolni to\\\'liq yozing\');return;}\n  await api(\'/api/savol_qosh\',{fan:fan,text:text}); savollar();\n}\nasync function javobYoz(qid){\n  const text=document.getElementById(\'javob\'+qid).value.trim();\n  const r=await api(\'/api/javob_yoz\',{qid:qid,text:text});\n  alert(r.ok?"Javob yuborildi! Savol egasi foydali deb belgilasa +10 koin olasiz.":(r.xato||\'Xato\'));\n  savollar();\n}\nasync function foydali(aid){await api(\'/api/foydali\',{aid:aid}); savollar();}\nasync function reyting(){\n  const r=await api(\'/api/reyting\',{});\n  const el=document.getElementById(\'reyting\'); if(!el)return;\n  el.innerHTML=\'<b>🏆 \'+ME.sinf+\'-sinf reytingi</b>\'\n    +((r.royxat||[]).map((x,i)=>`<p>${i+1}. ${esc(x.name)} — <span class="coin">🪙 ${x.coins}</span></p>`).join(\'\')||\'<p class="sub">Hali yo\\\'q</p>\')\n    +`<p class="sub">Sizning o\'rningiz: <b>${r.orin||\'-\'}</b></p>`;\n}\nasync function kutubxonachi(){\n  document.getElementById(\'nav\').classList.remove(\'hide\');\n  E.innerHTML=`<h2>📚 Kutubxonachi paneli</h2><div id="kpanel"><p class="sub">Yuklanmoqda...</p></div>`;\n  const r=await api(\'/api/kutubxona\',{});\n  const el=document.getElementById(\'kpanel\'); if(!el)return;\n  const tugma={tekshiruvda:[[\'tasdiq\',\'✅ Tasdiqlash (+5 koin egasiga)\'],[\'rad\',\'❌ Rad etish\']],\n    yolda:[[\'qabul\',\'📥 Kitob qabul qilindi\']],\n    kutubxonada:[[\'topshir\',\'🤲 O\\\'quvchiga topshirildi\']],\n    berildi:[[\'qaytar\',\'↩️ Qaytarildi\']]};\n  const holat={tekshiruvda:\'tekshiruvda\',yolda:\'kutubxonaga yo\\\'lda\',kutubxonada:\'kutubxonada\',berildi:\'o\\\'quvchida\',mavjud:\'mavjud\'};\n  el.innerHTML=(r.royxat&&r.royxat.length)?r.royxat.map(b=>`<div class="card">\n    <b>📖 ${esc(b.title)}</b> — ${esc(b.author)}<p class="sub">Holati: ${holat[b.status]||b.status} · Egasi: ${esc(b.egasi||\'\')}</p>\n    ${(tugma[b.status]||[]).map(([a,t])=>`<button class="btn alt" onclick="kitobHarakat(${b.id},\'${a}\')">${t}</button>`).join(\'\')}\n  </div>`).join(\'\'):\'<p class="sub">Hozircha ish yo\\\'q.</p>\';\n}\nasync function kitobHarakat(id,amal){await api(\'/api/kutubxona_harakat\',{id:id,amal:amal}); kutubxonachi();}\nfunction quiz(){\n  const hammasi=[];\n  Object.keys(KONTENT).forEach(f=>KONTENT[f].forEach(m=>m.test.forEach(t=>hammasi.push({...t,fan:f}))));\n  const tanlangan=hammasi.sort(()=>Math.random()-0.5).slice(0,5);\n  const sana=new Date().toISOString().slice(0,10);\n  testHolat={javob:0,togri:0,fan:\'Quiz\',mavzu:sana,jami:tanlangan.length};\n  E.innerHTML=`<h2>🎲 Aralash quiz</h2><p class="sub">5 ta tasodifiy savol. Koin kuniga bir marta beriladi.</p>`\n   +tanlangan.map((t,ti)=>`<div class="card"><b>${ti+1}. [${t.fan}] ${esc(t.savol)}</b>`+\n      t.variantlar.map((v,vi)=>`<button class="btn alt opt" onclick="javob(this,${vi},${t.togri},\'${(t.izoh||\'\').replace(/\'/g,\'\')}\')">${esc(v)}</button>`).join(\'\')+\n      `<p class="sub izoh"></p></div>`).join(\'\')\n   +`<div id="yakun"></div><button class="btn alt" onclick="bosh()">← Bosh sahifa</button>`;\n  window.scrollTo(0,0);\n}\nboshlanish();\n</script></body></html>\n'
 
 async def miniapp_sahifa(request):
     return web.Response(text=MINIAPP_HTML, content_type="text/html")
@@ -1420,10 +1411,7 @@ async def cb_bk_amal(cb: CallbackQuery):
     xabar = qabul = None
     if amal == "tasdiq" and b["status"] == "tekshiruvda":
         c.execute("UPDATE books SET status='mavjud',holat_sana=NOW() WHERE id=%s", (b["id"],))
-        if not b.get("coin_berildi"):
-            coin(b["user_id"], 5)
-            c.execute("UPDATE books SET coin_berildi=TRUE WHERE id=%s", (b["id"],))
-        xabar, qabul = f"✅ '{b['title']}' kitobingiz tasdiqlandi! +5 koin 🪙", b["user_id"]
+        xabar, qabul = f"✅ '{b['title']}' kitobingiz tasdiqlandi, katalogda chiqdi 📚", b["user_id"]
     elif amal == "rad" and b["status"] == "tekshiruvda":
         c.execute("DELETE FROM books WHERE id=%s", (b["id"],))
         xabar, qabul = f"❌ '{b['title']}' kitobi tasdiqlanmadi.", b["user_id"]
@@ -1431,8 +1419,7 @@ async def cb_bk_amal(cb: CallbackQuery):
         c.execute("UPDATE books SET status='kutubxonada',holat_sana=NOW() WHERE id=%s", (b["id"],))
         xabar, qabul = f"📚 '{b['title']}' kutubxonaga keldi! Borib olishingiz mumkin.", b["requested_by"]
     elif amal == "topshir" and b["status"] == "kutubxonada":
-        c.execute("UPDATE books SET status='berildi',holat_sana=NOW() WHERE id=%s", (b["id"],))
-        xabar, qabul = f"🤲 '{b['title']}' sizga topshirildi. O'qib bo'lgach qaytaring.", b["requested_by"]
+        await kitob_topshirildi(b); xabar = qabul = None
     elif amal == "qaytar" and b["status"] == "berildi":
         c.execute("UPDATE books SET status='mavjud',requested_by=NULL,holat_sana=NOW() WHERE id=%s", (b["id"],))
         xabar, qabul = f"↩️ '{b['title']}' kitobingiz qaytarildi.", b["user_id"]
@@ -1627,7 +1614,7 @@ function profil(){
   const rol=ME.role=='oqituvchi'?"O'qituvchi":ME.role=='kutubxonachi'?'Kutubxonachi':"O'quvchi";
   E.innerHTML=`<h2>Profilim</h2><div class="card">
   <p style="font-size:19px;margin:4px 0"><b>${esc(ME.name||'')}</b></p>
-  <p class="sub">${rol} · ${esc(ME.tuman||'')} · ${ME.maktab||'?'}-maktab · ${ME.sinf||'?'}-${esc(ME.harf||'')}</p>
+  <p class="sub">${rol} · ${esc(ME.tuman||'')} · ${ME.maktab||'?'}-maktab${ME.role=='oquvchi'?' · '+(ME.sinf||'?')+'-'+esc(ME.harf||''):''}</p>
   <p class="coin" style="font-size:18px">${ME.coins||0} koin</p></div>
   <div class="tabs">${[['sinf','Sinfim'],['maktab','Maktabim'],['hudud','Hudud'],['viloyat','Viloyat']]
     .map(([v,t])=>`<button class="${reytingDaraja==v?'on':''}" onclick="reytingDaraja='${v}';profil()">${t}</button>`).join('')}</div>
@@ -3136,6 +3123,506 @@ MINIAPP_HTML = MINIAPP_HTML.replace("boshlanish();\n</script>",
                                     V16_JS + "\nboshlanish();\n</script>")
 
 
+c.execute("UPDATE users SET sinf=NULL,harf='' WHERE role IN ('oqituvchi','kutubxonachi')")
+# ================= V17: Kutubxonachi, band qilish, sana, haftalik ro'yxat =================
+for _ustun in ("band_sana TIMESTAMP","yetkazish_sana DATE","olingan_sana TIMESTAMP",
+               "keyingi_eslatma TIMESTAMP","eslatma_soni INTEGER DEFAULT 0",
+               "sharh TEXT","joy TEXT DEFAULT 'oquvchi'","viloyat TEXT","tuman TEXT","maktab INTEGER"):
+    c.execute(f"ALTER TABLE books ADD COLUMN IF NOT EXISTS {_ustun}")
+c.execute("""CREATE TABLE IF NOT EXISTS book_history(id SERIAL PRIMARY KEY, book_id INTEGER,
+    kimdan BIGINT, kimga BIGINT, sana TIMESTAMP DEFAULT NOW())""")
+# eski kitoblarga maktabni egasidan yozib qo'yamiz
+c.execute("""UPDATE books b SET viloyat=us.viloyat,tuman=us.tuman,maktab=us.maktab
+    FROM users us WHERE us.id=b.user_id AND b.maktab IS NULL""")
+
+async def _xabar(uid, matn, kb=None):
+    if not uid: return
+    try: await bot.send_message(uid, matn, reply_markup=kb)
+    except Exception: pass
+
+def kutubxonachimi(uid):
+    me=profil_qator(uid)
+    return bool(me and me.get("role")=="kutubxonachi" and me.get("tasdiq"))
+
+async def kitob_band_qil(uid, bid):
+    b=c.execute("SELECT * FROM books WHERE id=%s",(bid,)).fetchone()
+    if not b or b["status"]!="mavjud": return "Bu kitob hozir band yoki mavjud emas."
+    if b["user_id"]==uid: return "Bu o'zingizning kitobingiz 📖"
+    me=profil_qator(uid)
+    if not me or me.get("role")!="oquvchi": return "Kitobni faqat o'quvchi band qiladi."
+    if b.get("joy")=="kutubxona":
+        c.execute("""UPDATE books SET status='kutubxonada',requested_by=%s,band_sana=NOW(),
+            holat_sana=NOW() WHERE id=%s""",(uid,bid))
+        return f"✅ '{b['title']}' band qilindi, kitob kutubxonada turibdi. 1 kun ichida borib oling 📚"
+    c.execute("""UPDATE books SET status='band',requested_by=%s,band_sana=NOW(),
+        yetkazish_sana=NULL,holat_sana=NOW() WHERE id=%s""",(uid,bid))
+    kb=InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="Bugun",callback_data=f"kitob_sana:{bid}:0"),
+        InlineKeyboardButton(text="Ertaga",callback_data=f"kitob_sana:{bid}:1"),
+        InlineKeyboardButton(text="Indinga",callback_data=f"kitob_sana:{bid}:2")],
+        [InlineKeyboardButton(text="❌ Bera olmayman",callback_data=f"kitob_yoq:{bid}")]])
+    await _xabar(b["user_id"],
+        f"📖 '{b['title']}' kitobingizni {me.get('name')} ({me.get('sinf')}-{me.get('harf')}) band qildi.\n"
+        "Kutubxonaga qachon olib borasiz?", kb)
+    return "✅ Band qilindi! Egasi sana belgilasa, sizga xabar boradi."
+
+async def kitob_sana_belgila(uid, bid, kun):
+    b=c.execute("SELECT * FROM books WHERE id=%s",(bid,)).fetchone()
+    if not b or b["user_id"]!=uid or b["status"]!="band": return "Bu band endi yo'q."
+    sana=c.execute("SELECT (CURRENT_DATE + %s) sana",(kun,)).fetchone()["sana"]
+    c.execute("UPDATE books SET status='yolda',yetkazish_sana=%s,holat_sana=NOW() WHERE id=%s",(sana,bid))
+    await _xabar(b["requested_by"],
+        f"📅 '{b['title']}' kitobi {sana.strftime('%d.%m')} kuni kutubxonada bo'ladi. "
+        "O'sha kuni borib oling, kutubxonachi tasdiqlab beradi 📚")
+    return f"✅ Belgilandi: {sana.strftime('%d.%m')} kuni kutubxonaga olib boring."
+
+@dp.callback_query(F.data.startswith("kitob_sana:"))
+async def cb_kitob_sana(cb: CallbackQuery):
+    _,bid,kun=cb.data.split(":")
+    await cb.message.answer(await kitob_sana_belgila(cb.from_user.id,int(bid),int(kun)))
+    await cb.answer()
+
+@dp.callback_query(F.data.startswith("kitob_band:"))
+async def cb_kitob_band(cb: CallbackQuery):
+    bid=int(cb.data.split(":")[1])
+    await cb.message.answer(await kitob_band_qil(cb.from_user.id,bid))
+    await cb.answer()
+
+async def kitob_topshirildi(b):
+    eski_ega, yangi_ega = b["user_id"], b["requested_by"]
+    coin_xabar=""
+    if not b.get("coin_berildi"):
+        coin(eski_ega,10)
+        coin_xabar=" +10 coin 🪙"
+    c.execute("""UPDATE books SET status='yopiq',user_id=%s,requested_by=NULL,coin_berildi=TRUE,
+        olingan_sana=NOW(),keyingi_eslatma=NOW()+INTERVAL '7 days',eslatma_soni=0,
+        joy='oquvchi',holat_sana=NOW() WHERE id=%s""",(yangi_ega,b["id"]))
+    c.execute("INSERT INTO book_history(book_id,kimdan,kimga) VALUES(%s,%s,%s)",
+              (b["id"],eski_ega,yangi_ega))
+    await _xabar(eski_ega,f"🤲 '{b['title']}' kitobingiz o'quvchiga yetib bordi.{coin_xabar}")
+    await _xabar(yangi_ega,f"📖 '{b['title']}' endi sizniki, yoqimli o'qish! "
+                           "Bir haftadan keyin taassurotingizni so'raymiz 😊")
+
+async def kitob_muddatlar():
+    # sana belgilanmadi: 1 kun
+    rows=c.execute("""SELECT * FROM books WHERE status='band' AND band_sana < NOW()-INTERVAL '1 day'""").fetchall()
+    for b in rows:
+        c.execute("UPDATE books SET status='mavjud',requested_by=NULL,holat_sana=NOW() WHERE id=%s",(b["id"],))
+        await _xabar(b["requested_by"],f"😔 '{b['title']}' egasi sana belgilamadi, band bekor bo'ldi.")
+    # belgilangan sana + 1 kun o'tdi, yetib kelmadi
+    rows=c.execute("""SELECT * FROM books WHERE status='yolda' AND yetkazish_sana < CURRENT_DATE-1""").fetchall()
+    for b in rows:
+        c.execute("UPDATE books SET status='mavjud',requested_by=NULL,yetkazish_sana=NULL,holat_sana=NOW() WHERE id=%s",(b["id"],))
+        await _xabar(b["requested_by"],f"😔 '{b['title']}' belgilangan kunda kutubxonaga kelmadi, band bekor bo'ldi, kitob yana ochiq.")
+        await _xabar(b["user_id"],f"📖 '{b['title']}' muddati o'tgani uchun yana ochiq holatga qaytdi.")
+    # kutubxonada 1 kun turdi, olinmadi
+    rows=c.execute("""SELECT * FROM books WHERE status='kutubxonada' AND holat_sana < NOW()-INTERVAL '1 day'""").fetchall()
+    for b in rows:
+        c.execute("UPDATE books SET status='mavjud',requested_by=NULL,joy='kutubxona',holat_sana=NOW() WHERE id=%s",(b["id"],))
+        await _xabar(b["requested_by"],f"😔 '{b['title']}' ni 1 kun ichida olmadigiz, band bekor bo'ldi.")
+
+# --- ro'yxatdan o'tish: kutubxonachi ham admin tasdig'i bilan ---
+async def api_profile(request):
+    data = await request.json()
+    u = tg_user(data.get("initData", ""))
+    if not u: return web.json_response({"ok": False})
+    ism=(data.get("ism") or u.get("first_name","")).strip()[:80]
+    eski=profil_qator(u["id"])
+    c.execute("INSERT INTO users(id,name,sinf,role,viloyat,tuman,maktab,harf) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) "
+              "ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, sinf=EXCLUDED.sinf, role=EXCLUDED.role, "
+              "viloyat=EXCLUDED.viloyat, tuman=EXCLUDED.tuman, maktab=EXCLUDED.maktab, harf=EXCLUDED.harf",
+              (u["id"], ism, int(data["sinf"]) if data["role"]=="oquvchi" and str(data.get("sinf","")).isdigit() else None, data["role"], (data.get("viloyat") or "")[:60],
+               (data.get("tuman") or "").strip()[:60], int(data["maktab"]) if str(data.get("maktab","")).isdigit() else None,
+               (data.get("harf") or "")[:3] if data["role"]=="oquvchi" else ""))
+    if data.get("fan"):
+        c.execute("UPDATE users SET fan=%s WHERE id=%s",(str(data["fan"])[:40],u["id"]))
+    rol=data["role"]
+    if rol in ("oqituvchi","kutubxonachi") and not (eski and eski.get("role")==rol and eski.get("tasdiq")):
+        c.execute("UPDATE users SET tasdiq=FALSE WHERE id=%s",(u["id"],))
+        kb=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="✅ Tasdiqlash",callback_data=f"oq_tasdiq:{u['id']}"),
+            InlineKeyboardButton(text="❌ Rad etish",callback_data=f"oq_rad:{u['id']}")]])
+        belgi="👩‍🏫 O'qituvchi" if rol=="oqituvchi" else "📚 Kutubxonachi"
+        await admin_xabar(f"{belgi} tasdiq so'rayapti\n{ism}"
+            + (f" · {data.get('fan','')} fani" if rol=="oqituvchi" else "")
+            + f"\n{data.get('viloyat')} · {data.get('tuman')} · {data.get('maktab')}-maktab",kb)
+    return web.json_response({"ok": True})
+
+# --- katalog va mening kitoblarim ---
+async def api_books(request):
+    data=await request.json(); u=tg_user(data.get("initData",""))
+    me=profil_qator(u["id"]) if u else None
+    if not maktab_toliqmi(me): return web.json_response({"royxat":[]})
+    rows=c.execute(f"""SELECT b.id,b.title,b.author,b.status,b.sharh,b.joy,us.name egasi,
+        us.sinf egasi_sinf,us.harf egasi_harf,b.user_id,
+        to_char(b.yetkazish_sana,'DD.MM') sana
+        FROM books b JOIN users us ON us.id=b.user_id JOIN users me ON me.id=%s
+        WHERE {MAKTAB_SHART} AND b.status IN ('mavjud','band','yolda','kutubxonada')
+        ORDER BY (b.status='mavjud') DESC, b.id DESC LIMIT 50""",(u["id"],)).fetchall()
+    for r in rows: r["meniki"]=r.pop("user_id")==u["id"]
+    return web.json_response({"royxat":rows})
+
+async def api_book_add(request):
+    data=await request.json(); u=tg_user(data.get("initData",""))
+    if not u: return web.json_response({"ok":False})
+    me=profil_qator(u["id"])
+    bor=c.execute("SELECT id FROM books WHERE user_id=%s AND lower(title)=lower(%s) AND status!='yopiq'",
+                  (u["id"],data["title"])).fetchone()
+    if bor: return web.json_response({"ok":False,"xato":"Bu kitobni allaqachon qo'shgansiz."})
+    c.execute("""INSERT INTO books(user_id,title,author,status,viloyat,tuman,maktab)
+        VALUES(%s,%s,%s,'tekshiruvda',%s,%s,%s)""",
+        (u["id"],data["title"][:100],data["author"][:100],
+         me.get("viloyat") if me else None, me.get("tuman") if me else None, me.get("maktab") if me else None))
+    return web.json_response({"ok":True})
+
+async def api_book_request(request):
+    data=await request.json(); u=tg_user(data.get("initData",""))
+    if not u: return web.json_response({"ok":False})
+    javob=await kitob_band_qil(u["id"],int(data["id"]))
+    return web.json_response({"ok":javob.startswith("✅"),"xabar":javob})
+
+async def api_mening_kitoblarim(request):
+    data=await request.json(); u=tg_user(data.get("initData",""))
+    if not u: return web.json_response({"royxat":[]})
+    rows=c.execute("""SELECT b.id,b.title,b.author,b.status,b.sharh,b.user_id,b.requested_by,
+        to_char(b.yetkazish_sana,'DD.MM') sana,
+        (SELECT us.name FROM users us WHERE us.id=b.requested_by) band_qilgan,
+        (SELECT us.name FROM users us JOIN book_history h ON h.kimdan=us.id
+         WHERE h.book_id=b.id ORDER BY h.id DESC LIMIT 1) kimdan
+        FROM books b
+        WHERE b.user_id=%s OR b.id IN (SELECT book_id FROM book_history WHERE kimdan=%s)
+        ORDER BY b.id DESC LIMIT 50""",(u["id"],u["id"])).fetchall()
+    for r in rows:
+        r["meniki"]=r.pop("user_id")==u["id"]
+        r["men_band_qildim"]=r.pop("requested_by")==u["id"]
+    bandlar=c.execute("""SELECT b.id,b.title,b.author,b.status,to_char(b.yetkazish_sana,'DD.MM') sana,
+        us.name egasi FROM books b LEFT JOIN users us ON us.id=b.user_id
+        WHERE b.requested_by=%s ORDER BY b.id DESC""",(u["id"],)).fetchall()
+    return web.json_response({"royxat":rows,"bandlar":bandlar})
+
+async def api_kitob_amal(request):
+    data=await request.json(); u=tg_user(data.get("initData",""))
+    if not u: return web.json_response({"ok":False})
+    b=c.execute("SELECT * FROM books WHERE id=%s",(int(data["id"]),)).fetchone()
+    if not b: return web.json_response({"ok":False,"xato":"Topilmadi"})
+    amal=data.get("amal")
+    if amal=="ochir" and b["user_id"]==u["id"] and b["status"] in ("mavjud","tekshiruvda"):
+        c.execute("DELETE FROM books WHERE id=%s",(b["id"],))
+    elif amal=="qayta" and b["user_id"]==u["id"] and b["status"]=="yopiq":
+        c.execute("UPDATE books SET status='mavjud',holat_sana=NOW() WHERE id=%s",(b["id"],))
+    elif amal=="sharh" and b["user_id"]==u["id"]:
+        c.execute("UPDATE books SET sharh=%s WHERE id=%s",(str(data.get("sharh",""))[:300],b["id"]))
+    elif amal=="band_bekor" and b["requested_by"]==u["id"]:
+        c.execute("""UPDATE books SET status='mavjud',requested_by=NULL,yetkazish_sana=NULL,
+            holat_sana=NOW() WHERE id=%s""",(b["id"],))
+        await _xabar(b["user_id"],f"📖 '{b['title']}' bandi bekor qilindi, kitob yana ochiq.")
+    elif amal=="sana" and b["user_id"]==u["id"]:
+        javob=await kitob_sana_belgila(u["id"],b["id"],max(0,min(2,int(data.get("kun",0)))))
+        return web.json_response({"ok":javob.startswith("✅"),"xabar":javob})
+    else:
+        return web.json_response({"ok":False,"xato":"Bu amal hozir mumkin emas"})
+    return web.json_response({"ok":True})
+
+# --- kutubxonachi paneli ---
+async def api_kutubxona(request):
+    data=await request.json(); u=tg_user(data.get("initData",""))
+    if not u: return web.json_response({})
+    me=profil_qator(u["id"])
+    if not me or me.get("role")!="kutubxonachi": return web.json_response({"xato":"Kutubxonachi emas"})
+    if not me.get("tasdiq"): return web.json_response({"tasdiq_kutilmoqda":True})
+    rows=c.execute("""SELECT b.id,b.title,b.author,b.status,b.joy,
+        to_char(b.yetkazish_sana,'DD.MM') sana,
+        eg.name egasi,eg.sinf egasi_sinf,eg.harf egasi_harf,
+        ol.name oluvchi,ol.sinf oluvchi_sinf,ol.harf oluvchi_harf
+        FROM books b LEFT JOIN users eg ON eg.id=b.user_id
+        LEFT JOIN users ol ON ol.id=b.requested_by
+        WHERE b.viloyat=%s AND lower(b.tuman)=lower(%s) AND b.maktab=%s
+        ORDER BY CASE b.status WHEN 'tekshiruvda' THEN 0 WHEN 'yolda' THEN 1
+                 WHEN 'kutubxonada' THEN 2 WHEN 'band' THEN 3 ELSE 4 END, b.id DESC
+        LIMIT 100""",(me["viloyat"],me["tuman"],me["maktab"])).fetchall()
+    tarix=c.execute("""SELECT b.title,kimdan.name kimdan,kimga.name kimga,
+        to_char(h.sana,'DD.MM') sana FROM book_history h
+        JOIN books b ON b.id=h.book_id
+        LEFT JOIN users kimdan ON kimdan.id=h.kimdan
+        LEFT JOIN users kimga ON kimga.id=h.kimga
+        WHERE b.viloyat=%s AND lower(b.tuman)=lower(%s) AND b.maktab=%s
+        ORDER BY h.id DESC LIMIT 20""",(me["viloyat"],me["tuman"],me["maktab"])).fetchall()
+    return web.json_response({"royxat":rows,"tarix":tarix})
+
+async def api_kutubxona_harakat(request):
+    data=await request.json(); u=tg_user(data.get("initData",""))
+    if not u or not kutubxonachimi(u["id"]):
+        return web.json_response({"ok":False,"xato":"Faqat tasdiqlangan kutubxonachi"})
+    b=c.execute("SELECT * FROM books WHERE id=%s",(int(data["id"]),)).fetchone()
+    if not b: return web.json_response({"ok":False})
+    amal=data["amal"]
+    if amal=="tasdiq" and b["status"]=="tekshiruvda":
+        c.execute("UPDATE books SET status='mavjud',holat_sana=NOW() WHERE id=%s",(b["id"],))
+        await _xabar(b["user_id"],f"✅ '{b['title']}' kitobingiz tasdiqlandi, katalogda chiqdi 📚")
+    elif amal=="rad" and b["status"]=="tekshiruvda":
+        c.execute("DELETE FROM books WHERE id=%s",(b["id"],))
+        await _xabar(b["user_id"],f"❌ '{b['title']}' kitobi tasdiqlanmadi.")
+    elif amal=="qabul" and b["status"] in ("yolda","band"):
+        c.execute("UPDATE books SET status='kutubxonada',joy='kutubxona',holat_sana=NOW() WHERE id=%s",(b["id"],))
+        await _xabar(b["requested_by"],f"📚 '{b['title']}' kutubxonaga keldi! 1 kun ichida borib oling.")
+    elif amal=="topshir" and b["status"]=="kutubxonada":
+        await kitob_topshirildi(b)
+    elif amal=="qaytar" and b["status"]=="berildi":
+        c.execute("UPDATE books SET status='mavjud',requested_by=NULL,holat_sana=NOW() WHERE id=%s",(b["id"],))
+    else:
+        return web.json_response({"ok":False,"xato":"Holat o'zgarib ketgan"})
+    return web.json_response({"ok":True})
+
+# --- haftalik eslatma va kitoblar ro'yxati ---
+class KitobSharhHolat(StatesGroup):
+    sharh = State()
+
+@dp.callback_query(F.data.startswith("kitob_qayta:"))
+async def cb_kitob_qayta(cb: CallbackQuery):
+    bid=int(cb.data.split(":")[1])
+    b=c.execute("SELECT * FROM books WHERE id=%s AND user_id=%s AND status='yopiq'",(bid,cb.from_user.id)).fetchone()
+    if b:
+        c.execute("UPDATE books SET status='mavjud',holat_sana=NOW() WHERE id=%s",(bid,))
+        await cb.message.answer(f"📚 '{b['title']}' yana katalogda! Kimdir band qilsa xabar boradi.")
+    await cb.answer()
+
+@dp.callback_query(F.data.startswith("kitob_hali:"))
+async def cb_kitob_hali(cb: CallbackQuery):
+    bid=int(cb.data.split(":")[1])
+    c.execute("UPDATE books SET keyingi_eslatma=NOW()+INTERVAL '7 days' WHERE id=%s AND user_id=%s",(bid,cb.from_user.id))
+    await cb.message.answer("Yaxshi, bir haftadan keyin yana so'rayman 😊 Yoqimli o'qish!")
+    await cb.answer()
+
+@dp.callback_query(F.data.startswith("kitob_sharh:"))
+async def cb_kitob_sharh(cb: CallbackQuery, state: FSMContext):
+    bid=int(cb.data.split(":")[1])
+    await state.set_state(KitobSharhHolat.sharh); await state.update_data(bid=bid)
+    await cb.message.answer("Taassurotingizni yozing, kitob yonida chiqadi ✍️")
+    await cb.answer()
+
+@dp.message(KitobSharhHolat.sharh, F.text, ~F.text.startswith("/"))
+async def kitob_sharh_saqlash(m: Message, state: FSMContext):
+    bid=(await state.get_data()).get("bid"); await state.clear()
+    c.execute("UPDATE books SET sharh=%s WHERE id=%s AND user_id=%s",(m.text[:300],bid,m.from_user.id))
+    await m.answer("Rahmat! Taassurotingiz kitob yonida chiqadi 📖")
+
+async def kitob_eslatmalar():
+    rows=c.execute("""SELECT * FROM books WHERE status='yopiq' AND keyingi_eslatma<=NOW()
+        AND eslatma_soni<3""").fetchall()
+    for b in rows:
+        kb=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="📚 O'qib bo'ldim, qayta chiqaraman",callback_data=f"kitob_qayta:{b['id']}")],
+            [InlineKeyboardButton(text="✍️ Taassurotimni yozaman",callback_data=f"kitob_sharh:{b['id']}"),
+             InlineKeyboardButton(text="😊 Hali o'qiyapman",callback_data=f"kitob_hali:{b['id']}")]])
+        await _xabar(b["user_id"],
+            f"📖 '{b['title']}' haqida taassurotlaringiz qanday? O'qib bo'ldingizmi?\n"
+            "Yana kimgadir bermoqchi bo'lsangiz, kitobni qayta chiqaring 📚", kb)
+        c.execute("""UPDATE books SET eslatma_soni=eslatma_soni+1,
+            keyingi_eslatma=NOW()+INTERVAL '7 days' WHERE id=%s""",(b["id"],))
+
+async def kitob_haftalik_royxat():
+    kutubxonachilar=c.execute("""SELECT * FROM users WHERE role='kutubxonachi' AND tasdiq
+        AND maktab IS NOT NULL""").fetchall()
+    for kt in kutubxonachilar:
+        kalit=f"kitob_digest:{kt['viloyat']}|{kt['tuman']}|{kt['maktab']}"
+        oxirgi=sozlama(kalit,"")
+        bugun=c.execute("SELECT CURRENT_DATE::text sana").fetchone()["sana"]
+        if oxirgi:
+            otgan=c.execute("SELECT (CURRENT_DATE-%s::date) kun",(oxirgi,)).fetchone()["kun"]
+            if otgan<7: continue
+        kitoblar=c.execute("""SELECT id,title,author FROM books WHERE status='mavjud'
+            AND viloyat=%s AND lower(tuman)=lower(%s) AND maktab=%s
+            ORDER BY id DESC LIMIT 8""",(kt["viloyat"],kt["tuman"],kt["maktab"])).fetchall()
+        if not kitoblar: continue
+        c.execute("""INSERT INTO settings VALUES(%s,%s)
+            ON CONFLICT (kalit) DO UPDATE SET qiymat=EXCLUDED.qiymat""",(kalit,bugun))
+        matn=(f"📚 Kutubxonachi {kt['name']} xabar qiladi:\n\n"
+              "Maktabimizda o'qish mumkin bo'lgan kitoblar:\n"
+              + "\n".join(f"{i+1}. {b['title']} — {b['author']}" for i,b in enumerate(kitoblar))
+              + "\n\nQaysi birini o'qiysiz? 👇")
+        kb=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text=f"🙋 Men o'qiyman: {b['title']}"[:60],
+                                  callback_data=f"kitob_band:{b['id']}")] for b in kitoblar])
+        oquvchilar=c.execute("""SELECT id FROM users WHERE role='oquvchi' AND viloyat=%s
+            AND lower(tuman)=lower(%s) AND maktab=%s""",
+            (kt["viloyat"],kt["tuman"],kt["maktab"])).fetchall()
+        for o in oquvchilar:
+            await _xabar(o["id"],matn,kb)
+
+async def kitob_fon_vazifa():
+    import asyncio as _aio
+    while True:
+        try:
+            await kitob_muddatlar()
+            await kitob_eslatmalar()
+            await kitob_haftalik_royxat()
+        except Exception:
+            pass
+        await _aio.sleep(3600)
+
+try:
+    import asyncio as _aio2
+    @dp.startup()
+    async def _kitob_fon_boshla():
+        _aio2.create_task(kitob_fon_vazifa())
+except Exception:
+    pass
+
+V17_JS = r"""
+// ===== V17: kitoblar, mening kitoblarim, kutubxonachi paneli =====
+const KITOB_HOLAT={mavjud:'Ochiq',tekshiruvda:'Tekshiruvda',band:'Band qilingan',
+  yolda:'Kutubxonaga keladi',kutubxonada:'Kutubxonada',yopiq:'Meniki',berildi:"O'quvchida"};
+async function kitoblar(){
+  document.getElementById('nav').classList.remove('hide');
+  E.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
+    <h2 style="margin:0">Kitob almashish</h2>
+    <button class="btn alt" style="width:auto;padding:8px 14px" onclick="meningKitoblarim()">Mening kitoblarim</button></div>
+  <p class="sub">Almashinuv maktab kutubxonasi orqali o'tadi. Kitobingizni kimdir olib o'qisa 10 coin olasiz.</p>
+  <div id="royxat"><p class="sub">Yuklanmoqda...</p></div>
+  <div class="card"><b>Kitob qo'shish</b>
+  <input id="knom" placeholder="Kitob nomi"><input id="kmual" placeholder="Muallifi">
+  <button class="btn" onclick="kitobQosh()">Qo'shish</button></div>`;
+  const r=await api('/api/books',{});
+  const el=document.getElementById('royxat'); if(!el)return;
+  if(!r.royxat||!r.royxat.length){el.innerHTML='<div class="card"><p class="sub">Katalog bo\'sh. Birinchi bo\'lib kitob qo\'shing!</p></div>';return;}
+  el.innerHTML=r.royxat.map(b=>`<div class="card"><b>${esc(b.title)}</b> — ${esc(b.author)}
+    <span class="badge ${b.status=='mavjud'?'':'band'}">${KITOB_HOLAT[b.status]||b.status}${b.sana?' · '+b.sana:''}</span>
+    <p class="sub">Egasi: ${esc(b.egasi||'')} · ${b.egasi_sinf||'?'}-${esc(b.egasi_harf||'')} sinf</p>
+    ${b.sharh?`<p class="sub">💬 ${esc(b.sharh)}</p>`:''}
+    ${b.status=='mavjud'&&!b.meniki?`<button class="btn alt" onclick="kitobSora(${b.id})">🙋 Men o'qiyman</button>`:''}
+    ${b.meniki?'<p class="sub">Sizning kitobingiz</p>':''}</div>`).join('');
+}
+async function kitobQosh(){
+  const nom=document.getElementById('knom').value.trim(), mual=document.getElementById('kmual').value.trim();
+  if(!nom||!mual){alert('Nom va muallifni yozing');return;}
+  const r=await api('/api/book_add',{title:nom,author:mual});
+  alert(r.ok?'Kitob yuborildi! Kutubxonachi tasdiqlagach katalogda chiqadi.':(r.xato||'Xato'));
+  kitoblar();
+}
+async function kitobSora(id){
+  const r=await api('/api/book_request',{id:id});
+  alert(r.xabar||(r.ok?'Band qilindi!':'Bu kitob hozir band.'));
+  kitoblar();
+}
+async function meningKitoblarim(){
+  E.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
+    <h2 style="margin:0">Mening kitoblarim</h2>
+    <button class="btn alt" style="width:auto;padding:8px 14px" onclick="kitoblar()">Katalog</button></div>
+  <div id="mkjoy"><p class="sub">Yuklanmoqda...</p></div>`;
+  const r=await api('/api/mening_kitoblarim',{});
+  const el=document.getElementById('mkjoy'); if(!el)return;
+  let h='';
+  if(r.bandlar&&r.bandlar.length){
+    h+='<p><b>Band qilganlarim</b></p>'+r.bandlar.map(b=>`<div class="card"><b>${esc(b.title)}</b> — ${esc(b.author)}
+      <span class="badge band">${KITOB_HOLAT[b.status]||b.status}${b.sana?' · '+b.sana:''}</span>
+      <p class="sub">Egasi: ${esc(b.egasi||'')}</p>
+      <button class="btn alt" onclick="kitobAmal(${b.id},'band_bekor')">Bandni bekor qilish</button></div>`).join('');
+  }
+  h+='<p><b>Kitoblarim</b></p>'+((r.royxat||[]).map(b=>{
+    let tugmalar='';
+    if(b.meniki&&b.status=='band')
+      tugmalar='<div class="row">'+[['0','Bugun'],['1','Ertaga'],['2','Indinga']].map(([k,t])=>
+        `<button class="btn alt" onclick="kitobSana(${b.id},${k})">${t} olib boraman</button>`).join('')+'</div>';
+    if(b.meniki&&(b.status=='mavjud'||b.status=='tekshiruvda'))
+      tugmalar+=`<button class="btn alt" style="color:#B03A3A" onclick="kitobAmal(${b.id},'ochir')">O'chirish</button>`;
+    if(b.meniki&&b.status=='yopiq')
+      tugmalar+=`<input id="sharh${b.id}" placeholder="Taassurotingiz" value="${esc(b.sharh||'')}">
+        <button class="btn alt" onclick="kitobSharh(${b.id})">Taassurotni saqlash</button>
+        <button class="btn" onclick="kitobAmal(${b.id},'qayta')">Qayta almashinuvga chiqarish</button>`;
+    return `<div class="card"><b>${esc(b.title)}</b> — ${esc(b.author)}
+      <span class="badge ${b.status=='mavjud'?'':'band'}">${b.meniki?(KITOB_HOLAT[b.status]||b.status):'Berib yuborganman'}${b.sana?' · '+b.sana:''}</span>
+      ${b.kimdan&&b.meniki?`<p class="sub">${esc(b.kimdan)} dan olganman</p>`:''}
+      ${b.band_qilgan?`<p class="sub">Band qilgan: ${esc(b.band_qilgan)}</p>`:''}
+      ${tugmalar}</div>`;}).join('')||'<div class="card"><p class="sub">Hali kitobingiz yo\'q. Katalogdan kitob qo\'shing yoki band qiling.</p></div>');
+  el.innerHTML=h;
+}
+async function kitobAmal(id,amal){
+  if(amal=='ochir'&&!confirm('Kitob o\'chirilsinmi?'))return;
+  const r=await api('/api/kitob_amal',{id:id,amal:amal});
+  if(!r.ok)alert(r.xato||'Xato chiqdi');
+  meningKitoblarim();
+}
+async function kitobSana(id,kun){
+  const r=await api('/api/kitob_amal',{id:id,amal:'sana',kun:kun});
+  alert(r.xabar||'Belgilandi');
+  meningKitoblarim();
+}
+async function kitobSharh(id){
+  const sharh=document.getElementById('sharh'+id).value.trim();
+  await api('/api/kitob_amal',{id:id,amal:'sharh',sharh:sharh});
+  alert('Taassurotingiz saqlandi');
+}
+let ktBolim='ishlar';
+async function kutubxonachi(){
+  const nav=document.getElementById('nav');
+  nav.innerHTML=`<button onclick="kutubxonachi()"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Panel</button>
+  <button onclick="profil()"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c.9-4 3.9-6 7.5-6s6.6 2 7.5 6"/></svg>Profil</button>`;
+  nav.classList.remove('hide');
+  E.innerHTML=`<h2>Kutubxonachi paneli</h2><div id="kpanel"><p class="sub">Yuklanmoqda...</p></div>`;
+  const r=await api('/api/kutubxona',{});
+  const el=document.getElementById('kpanel'); if(!el)return;
+  if(r.tasdiq_kutilmoqda){
+    el.innerHTML=`<div class="card"><b>Tasdiq kutilmoqda</b>
+    <p class="sub">Admin tasdiqlagach panel ochiladi. Tasdiqlanganda botda xabar keladi.</p></div>`;return;
+  }
+  const royxat=r.royxat||[];
+  const ishlar=royxat.filter(b=>['tekshiruvda','yolda','kutubxonada','band'].includes(b.status));
+  const soni={tekshiruvda:0,yolda:0,kutubxonada:0,mavjud:0,yopiq:0};
+  royxat.forEach(b=>{if(soni[b.status]!=null)soni[b.status]++;});
+  let h=`<div class="card"><div class="row">
+    <span class="badge">Tekshiruvda: ${soni.tekshiruvda}</span>
+    <span class="badge">Keladi: ${soni.yolda}</span>
+    <span class="badge">Kutubxonada: ${soni.kutubxonada}</span>
+    <span class="badge">Ochiq: ${soni.mavjud}</span></div></div>
+  <div class="tabs">${[['ishlar','Ishlar'],['kitoblar','Maktabdagi kitoblar'],['tarix','Tarix']]
+    .map(([v,t])=>`<button class="${ktBolim==v?'on':''}" onclick="ktBolim='${v}';kutubxonachi()">${t}</button>`).join('')}</div>`;
+  const tugma={tekshiruvda:[['tasdiq','Tasdiqlash'],['rad','Rad etish']],
+    yolda:[['qabul','Qabul qildim']],band:[['qabul','Qabul qildim']],
+    kutubxonada:[['topshir','Topshirdim']],berildi:[['qaytar','Qaytarildi']]};
+  const qator=b=>`<div class="card"><b>${esc(b.title)}</b> — ${esc(b.author)}
+    <span class="badge ${b.status=='mavjud'?'':'band'}">${KITOB_HOLAT[b.status]||b.status}${b.sana?' · '+b.sana:''}</span>
+    <p class="sub">Egasi: ${esc(b.egasi||'')} · ${b.egasi_sinf||'?'}-${esc(b.egasi_harf||'')} sinf
+    ${b.oluvchi?`<br>Oluvchi: ${esc(b.oluvchi)} · ${b.oluvchi_sinf||'?'}-${esc(b.oluvchi_harf||'')} sinf`:''}</p>
+    ${(tugma[b.status]||[]).map(([a,t])=>`<button class="btn alt" onclick="kitobHarakat(${b.id},'${a}')">${t}</button>`).join('')}
+    </div>`;
+  if(ktBolim=='ishlar')h+=ishlar.length?ishlar.map(qator).join(''):'<div class="card"><p class="sub">Hozir ish yo\'q.</p></div>';
+  else if(ktBolim=='kitoblar')h+=royxat.length?royxat.map(qator).join(''):'<div class="card"><p class="sub">Kitoblar yo\'q.</p></div>';
+  else h+=(r.tarix||[]).length?r.tarix.map(t=>`<div class="card"><b>${esc(t.title)}</b>
+    <p class="sub">${esc(t.kimdan||'')} → ${esc(t.kimga||'')} · ${t.sana||''}</p></div>`).join('')
+    :'<div class="card"><p class="sub">Hali almashinuv bo\'lmagan.</p></div>';
+  el.innerHTML=h;
+}
+async function kitobHarakat(id,amal){
+  const r=await api('/api/kutubxona_harakat',{id:id,amal:amal});
+  if(!r.ok)alert(r.xato||'Xato chiqdi');
+  kutubxonachi();
+}
+"""
+MINIAPP_HTML = MINIAPP_HTML.replace("boshlanish();\n</script>",
+                                    V17_JS + "\nboshlanish();\n</script>")
+V18_JS = r"""
+// ===== V18: sinf faqat o'quvchida, fan faqat o'qituvchida =====
+const _eskiChiz=chiz;
+chiz=function(){
+  _eskiChiz();
+  const sinfEl=document.getElementById('sinf');
+  if(sinfEl)sinfEl.closest('.card').style.display=tanlov.role=='oquvchi'?'':'none';
+  const fanEl=document.getElementById('rfan');
+  if(fanEl)fanEl.parentElement.style.display=tanlov.role=='oqituvchi'?'':'none';
+};
+const _eskiSalom2=salom;
+salom=function(){_eskiSalom2();chiz();};
+boshlanish=async function(){
+  const m=await api('/api/me',{});
+  if(m)ME={...ME,...m};
+  const tumanlar=TUMANLAR[ME.viloyat]||[];
+  if(m&&m.maktab&&tumanlar.includes(m.tuman)&&(m.role!='oquvchi'||m.sinf))bosh();
+  else salom();
+};
+"""
+MINIAPP_HTML = MINIAPP_HTML.replace("boshlanish();\n</script>", V18_JS + "\nboshlanish();\n</script>")
+
+
 def main():
     app = web.Application()
     app.router.add_get("/", health)
@@ -3171,6 +3658,8 @@ def main():
     app.router.add_post("/api/oyin_boshqar", api_oyin_boshqar)
     app.router.add_post("/api/oyin_javob", api_oyin_javob)
     app.router.add_post("/api/admin_ochir", api_admin_ochir)
+    app.router.add_post("/api/mening_kitoblarim", api_mening_kitoblarim)
+    app.router.add_post("/api/kitob_amal", api_kitob_amal)
     app.router.add_post("/api/elon_yubor", api_elon_yubor)
     app.router.add_post("/api/elonlar", api_elonlar)
     app.router.add_post("/api/chat_reaksiya", api_chat_reaksiya)
