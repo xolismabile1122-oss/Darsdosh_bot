@@ -2102,6 +2102,63 @@ async function chatShikoyat(id){
   alert('Shikoyat yuborildi. Bu xabar endi sizga ko\'rinmaydi.');
   chatYangila();
 }
+
+// Jonli o'yin: reyting chiroyli, kim to'g'ri kim xato
+function oyinReyting(r){
+  if(!r.players.length)return '<p class="sub">Hali hech kim qatnashmayapti</p>';
+  return r.players.map((p,i)=>{
+    const belgi=r.holat=='davom'
+      ?(p.holat=='togri'?'<span style="color:#2E9E5B;font-weight:700">To\'g\'ri</span>'
+        :(p.holat=='xato'?'<span style="color:#E05B5B;font-weight:700">Xato</span>'
+          :'<span class="sub">Kutilmoqda</span>')):'';
+    const medal=i==0?'&#129351;':(i==1?'&#129352;':(i==2?'&#129353;':''));
+    return '<div class="reytingqator '+(p.meniki?'meniki':'')+'">'
+      +'<span class="orin">'+(i+1)+'</span>'
+      +'<span style="flex:1"><b>'+esc(p.name||'')+'</b> '+medal
+      +'<br><span class="sub">'+(p.togri_soni||0)+' ta to\'g\'ri</span></span>'
+      +(belgi?'<span style="margin-right:10px">'+belgi+'</span>':'')
+      +'<span class="coin">'+p.ball+'</span></div>';
+  }).join('');
+}
+const eskiOyinYangila=oyinYangila;
+oyinYangila=async function(jim){
+  const r=await api('/api/oyin_holat',oyinId?{id:oyinId}:{});
+  const el=document.getElementById('oyinjoy'); if(!el)return;
+  if(r.yoq){el.innerHTML='<div class="card"><p class="sub">Hozir sinfingiz uchun jonli o\'yin yo\'q. O\'qituvchi boshlaganda botda xabar keladi.</p></div>';return;}
+  oyinId=r.id;
+  let h='<div class="card"><b>'+esc(r.fan||'')+' &middot; '+esc(r.mavzu||'')+'</b>'
+    +'<p class="sub">'+esc(r.sinf)+' sinf &middot; '+r.jami+' savol &middot; har savolga '+r.vaqt+' soniya</p>';
+  if(r.holat=='kutilmoqda'){
+    h+='<p><b>Qatnashuvchilar ('+r.players.length+')</b></p>'+oyinReyting(r);
+    if(r.oqituvchi)h+='<button class="btn" onclick="oyinBoshqar(\'boshla\')">O\'yinni boshlash</button>';
+    else if(!r.meniki)h+='<button class="btn" onclick="oyinTayyor()">Tayyorman</button>';
+    else h+='<p class="sub">Tayyorsiz. O\'qituvchi boshlashini kuting...</p>';
+  }else if(r.holat=='davom'&&r.savol){
+    h+='<p class="sub">Savol '+(r.joriy+1)+' / '+r.jami+'</p>'
+      +'<p style="font-size:19px"><b>'+esc(r.savol.savol)+'</b></p>';
+    if(r.oqituvchi){
+      const togri=r.players.filter(p=>p.holat=='togri').length;
+      const xato=r.players.filter(p=>p.holat=='xato').length;
+      const kut=r.players.filter(p=>p.holat=='kutilmoqda').length;
+      h+='<div class="row" style="margin:10px 0">'
+        +'<span class="badge" style="background:#CDEBD8">To\'g\'ri: '+togri+'</span>'
+        +'<span class="badge" style="background:#F5C6C6">Xato: '+xato+'</span>'
+        +'<span class="badge">Kutilmoqda: '+kut+'</span></div>'
+        +oyinReyting(r)
+        +'<button class="btn" onclick="oyinBoshqar(\'keyingi\')">'
+        +(r.joriy+1>=r.jami?'O\'yinni yakunlash':'Keyingi savol')+'</button>';
+    }else if(r.javob_berdim){
+      h+='<p class="sub">Javobingiz qabul qilindi. Keyingi savolni kuting...</p>'+oyinReyting(r);
+    }else{
+      h+=r.savol.variantlar.map((v,i)=>'<button class="btn alt opt" onclick="oyinJavob('+r.joriy+','+i+')">'
+        +'ABCD'[i]+') '+esc(v)+'</button>').join('');
+    }
+  }else if(r.holat=='tugadi'){
+    h+='<p style="font-size:20px"><b>Natijalar</b></p>'+oyinReyting(r);
+    if(r.oqituvchi)h+='<button class="btn alt" onclick="oqituvchi()">Panelga qaytish</button>';
+  }
+  el.innerHTML=h+'</div>';
+};
 """
 MINIAPP_HTML = MINIAPP_HTML.replace(
     '<button class="btn" onclick="quiz()">🎲 Aralash quiz (5 savol)</button>',
@@ -2354,8 +2411,17 @@ async def api_oyin_yarat(request):
 
 def oyin_holat_javob(g, uid):
     jami=c.execute("SELECT COUNT(*) soni FROM game_questions WHERE game_id=%s",(g["id"],)).fetchone()["soni"]
-    players=c.execute("""SELECT gp.user_id,gp.ball,us.name FROM game_players gp
-        LEFT JOIN users us ON us.id=gp.user_id WHERE gp.game_id=%s ORDER BY gp.ball DESC""",(g["id"],)).fetchall()
+    players=c.execute("""SELECT gp.user_id,gp.ball,us.name,
+        (SELECT COUNT(*) FROM game_answers ga WHERE ga.game_id=gp.game_id
+         AND ga.user_id=gp.user_id AND ga.togri) togri_soni,
+        (SELECT ga.togri FROM game_answers ga WHERE ga.game_id=gp.game_id
+         AND ga.user_id=gp.user_id AND ga.tartib=%s) joriy_javob
+        FROM game_players gp LEFT JOIN users us ON us.id=gp.user_id
+        WHERE gp.game_id=%s ORDER BY gp.ball DESC, togri_soni DESC""",
+        (g["joriy"],g["id"])).fetchall()
+    for p in players:
+        p["holat"]=("togri" if p["joriy_javob"] else "xato") if p["joriy_javob"] is not None else "kutilmoqda"
+        del p["joriy_javob"]
     meniki=any(p["user_id"]==uid for p in players)
     for p in players: p["meniki"]=p.pop("user_id")==uid
     javob={"id":g["id"],"holat":g["holat"],"joriy":g["joriy"],"jami":jami,"vaqt":g["vaqt"],
