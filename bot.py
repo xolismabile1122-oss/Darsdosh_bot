@@ -2463,7 +2463,7 @@ async def oyin_bot_savol(gid):
         for i,v in enumerate(variantlar)])
     players=c.execute("SELECT user_id FROM game_players WHERE game_id=%s AND kanal='bot'",(gid,)).fetchall()
     for p in players:
-        try: await bot.send_message(p["user_id"],f"🎮 Savol {g['joriy']+1}\n\n{q['savol']}",reply_markup=kb)
+        try: await bot.send_message(p["user_id"],f"🎮 Savol {g['joriy']+1} · ⏱ {g['vaqt']} soniya\n\n{q['savol']}",reply_markup=kb)
         except Exception: pass
 
 async def api_oyin_yarat(request):
@@ -2603,11 +2603,34 @@ async def cb_oyin_tayyor(cb: CallbackQuery):
 @dp.callback_query(F.data.startswith("oyin_javob:"))
 async def cb_oyin_javob(cb: CallbackQuery):
     _,gid,tartib,tanlov=cb.data.split(":")
-    t=oyin_javob_yoz(int(gid),cb.from_user.id,int(tartib),int(tanlov))
-    if t is None:
+    gid,tartib,tanlov=int(gid),int(tartib),int(tanlov)
+    t=oyin_javob_yoz(gid,cb.from_user.id,tartib,tanlov)
+    if t["holat"]=="otgan":
         await cb.answer("Bu savol o'tib ketgan, joriy savolni yubordim",show_alert=True)
-        await oyin_bot_savol_bitta(cb.from_user.id,int(gid)); return
-    await cb.answer("✅ To'g'ri! +100 ball" if t else "❌ Xato",show_alert=True)
+        await oyin_bot_savol_bitta(cb.from_user.id,gid); return
+    if t["holat"]=="allaqachon":
+        await cb.answer("Javobingiz allaqachon qabul qilingan, o'zgartirib bo'lmaydi 🔒",show_alert=True); return
+    # variantlarni belgilaymiz: to'g'risi 🟩, tanlangan xato 🟥, tugmalar qulflanadi
+    q=c.execute("SELECT savol,variantlar FROM game_questions WHERE game_id=%s AND tartib=%s",(gid,tartib)).fetchone()
+    if q:
+        variantlar=_json2.loads(q["variantlar"])
+        qatorlar=[]
+        for i,v in enumerate(variantlar):
+            belgi="🟩" if i==t["togri_index"] else ("🟥" if i==tanlov else "⬜")
+            qatorlar.append([InlineKeyboardButton(text=f"{belgi} {'ABCD'[i]}) {v}"[:60],
+                                                  callback_data="oyin_qulf")])
+        sarlavha=("✅ To'g'ri! +100 ball" if t["togri"] else
+                  "⏰ Vaqt tugadi, javob qabul qilinmadi" if t["holat"]=="vaqt" else "❌ Xato")
+        try:
+            await cb.message.edit_text(f"🎮 Savol {tartib+1}\n\n{q['savol']}\n\n{sarlavha}",
+                                       reply_markup=InlineKeyboardMarkup(inline_keyboard=qatorlar))
+        except Exception: pass
+    await cb.answer("✅ To'g'ri! +100 ball" if t["togri"] else
+                    "⏰ Vaqt tugadi" if t["holat"]=="vaqt" else "❌ Xato")
+
+@dp.callback_query(F.data=="oyin_qulf")
+async def cb_oyin_qulf(cb: CallbackQuery):
+    await cb.answer("Javob qulflangan, o'zgartirib bo'lmaydi 🔒")
 
 @dp.message(Command("oyin"))
 async def cmd_oyin(m: Message):
@@ -2683,7 +2706,7 @@ async def oyin_bot_savol_bitta(uid, gid):
     kb=InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"{'ABCD'[i]}) {v}"[:60], callback_data=f"oyin_javob:{gid}:{g['joriy']}:{i}")]
         for i,v in enumerate(variantlar)])
-    try: await bot.send_message(uid,f"🎮 Savol {g['joriy']+1}\n\n{q['savol']}",reply_markup=kb)
+    try: await bot.send_message(uid,f"🎮 Savol {g['joriy']+1} · ⏱ {g['vaqt']} soniya\n\n{q['savol']}",reply_markup=kb)
     except Exception: pass
 
 
@@ -2757,6 +2780,362 @@ async def api_chat_shikoyat(request):
             f"Muallif: {msg['muallif']} · {msg['maktab']}-maktab {msg['sinf']}-{msg['harf']}")
     return web.json_response({"ok":True})
 
+# ================= V16: AI buyruq, taymer, rangli javob, admin o'chirish =================
+c.execute("ALTER TABLE games ADD COLUMN IF NOT EXISTS savol_boshlangan TIMESTAMP")
+
+# --- api/me: admin belgisi ---
+_eski_api_me = api_me
+async def api_me(request):
+    data = await request.json()
+    u = tg_user(data.get("initData", ""))
+    if not u: return web.json_response({})
+    qator = c.execute("SELECT name,sinf,coins,role,viloyat,tuman,maktab,harf,fan,tasdiq FROM users WHERE id=%s", (u["id"],)).fetchone() or {}
+    qator["admin"] = adminmi(u["id"])
+    return web.json_response(qator)
+
+# --- reyting: adminga foydalanuvchi id si ham boradi (3 nuqta uchun) ---
+async def api_reyting(request):
+    data=await request.json(); u=tg_user(data.get("initData",""))
+    if not u: return web.json_response({"royxat":[],"orin":0})
+    me=profil_qator(u["id"]); daraja=data.get("daraja","maktab")
+    if not maktab_toliqmi(me): return web.json_response({"royxat":[],"orin":0,"toliq_emas":True})
+    shart={"sinf":"us.sinf=me.sinf AND us.harf=me.harf AND "+MAKTAB_SHART,
+           "maktab":MAKTAB_SHART,
+           "hudud":f"us.viloyat=me.viloyat AND {_tuman_norm('us.tuman')}={_tuman_norm('me.tuman')}",
+           "viloyat":"us.viloyat=me.viloyat"}.get(daraja,MAKTAB_SHART)
+    rows=c.execute(f"""SELECT us.name,us.coins,us.sinf,us.harf,us.maktab,us.id FROM users us
+        JOIN users me ON me.id=%s WHERE {shart} AND us.role='oquvchi'
+        ORDER BY us.coins DESC LIMIT 20""",(u["id"],)).fetchall()
+    admin=adminmi(u["id"])
+    for r in rows:
+        r["meniki"]=r["id"]==u["id"]
+        if admin: r["uid"]=r["id"]
+        del r["id"]
+    orin=c.execute(f"""SELECT COUNT(*)+1 soni FROM users us JOIN users me ON me.id=%s
+        WHERE {shart} AND us.role='oquvchi' AND us.coins>me.coins""",(u["id"],)).fetchone()["soni"]
+    return web.json_response({"royxat":rows,"orin":orin})
+
+# --- admin: foydalanuvchini o'chirish (savol/chat qoladi, nomi ketadi) ---
+async def api_admin_ochir(request):
+    data=await request.json(); u=tg_user(data.get("initData",""))
+    if not u or not adminmi(u["id"]): return web.json_response({"ok":False,"xato":"Faqat admin"})
+    uid=int(data.get("uid",0))
+    if uid==u["id"]: return web.json_response({"ok":False,"xato":"O'zingizni o'chira olmaysiz"})
+    bor=c.execute("SELECT name FROM users WHERE id=%s",(uid,)).fetchone()
+    if not bor: return web.json_response({"ok":False,"xato":"Topilmadi"})
+    for jadval in ("results","game_players","game_answers"):
+        try: c.execute(f"DELETE FROM {jadval} WHERE user_id=%s",(uid,))
+        except Exception: pass
+    c.execute("DELETE FROM users WHERE id=%s",(uid,))
+    return web.json_response({"ok":True,"name":bor["name"]})
+
+# --- AI test: ustoz buyrug'i bilan, ortiqcha narsasiz ---
+async def api_ai_test(request):
+    data = await request.json(); u = tg_user(data.get("initData", ""))
+    if not u: return web.json_response({"xato": "Avval bot orqali kiring."})
+    fan = str(data.get("fan", "Matematika"))[:40]
+    mavzu = str(data.get("mavzu", "")).strip()[:80]
+    buyruq = str(data.get("buyruq", "")).strip()[:300]
+    daraja = str(data.get("daraja", "O'rta"))[:20]
+    oyin = str(data.get("oyin", "Oddiy test"))[:40]
+    soni = max(1, min(20, int(data.get("soni", 5) or 5)))
+    bugun = c.execute("SELECT COUNT(*) soni FROM ai_test_log WHERE user_id=%s AND sana::date=CURRENT_DATE",
+                      (u["id"],)).fetchone()["soni"]
+    if bugun >= 10:
+        return web.json_response({"xato": "Bugungi AI test limiti tugadi (10 ta). Ertaga yana o'ynaymiz 🎮"})
+    sinf = int(data.get("sinf") or 0) or (c.execute("SELECT sinf FROM users WHERE id=%s", (u["id"],)).fetchone() or {}).get("sinf") or 11
+    if buyruq:
+        prompt = (f"Sen {sinf}-sinf uchun {fan} fanidan test tuzasan.\n"
+                  f"O'qituvchining buyrug'i: \"{buyruq}\"\n"
+                  "Buyruqqa aniq amal qil: mavzu, qiyinlik va uslub o'sha bo'yicha bo'lsin.\n")
+    else:
+        prompt = (f"Sen {sinf}-sinf o'quvchisi uchun {fan} fanidan '{mavzu or 'umumiy takrorlash'}' mavzusida test tuzasan.\n"
+                  f"Daraja: {daraja}. O'yin turi: {oyin}.\n")
+    prompt += (f"Aniq {soni} ta savol tuz. Har savolda 4 ta variant, faqat bittasi to'g'ri. "
+               "Variantlar bir-biriga yaqin, chalg'ituvchi bo'lsin. To'g'ri javob har safar har xil o'rinda bo'lsin.\n"
+               "Savol matnida raqam, sarlavha, izoh, markdown belgisi bo'lmasin. Variantlarda A) B) yozma.\n"
+               "FAQAT JSON ro'yxat qaytar, boshqa hech qanday matn yozma:\n"
+               '[{"savol":"...","variantlar":["a","b","c","d"],"togri":0}]\n'
+               "Savol qaysi tilda kerak bo'lsa o'sha tilda, qolganini o'zbekcha yoz.")
+    javob = await gemini_sora(prompt, max_token=6000)
+    if not javob:
+        return web.json_response({"xato": "AI hozir test tuza olmadi. Birozdan keyin urinib ko'ring."})
+    javob = javob.strip()
+    i, j = javob.find("["), javob.rfind("]")
+    if i >= 0 and j > i: javob = javob[i:j+1]
+    try:
+        xom = _json.loads(javob)
+        savollar = []
+        for s_ in xom:
+            var = [str(v).strip() for v in s_.get("variantlar", []) if str(v).strip()]
+            sav = str(s_.get("savol", "")).strip().lstrip("0123456789.)-*# ").strip()
+            if sav and len(var) == 4 and isinstance(s_.get("togri"), int) and 0 <= s_["togri"] < 4:
+                savollar.append({"savol": sav, "variantlar": var, "togri": s_["togri"]})
+        savollar = savollar[:soni]
+    except Exception:
+        savollar = []
+    if len(savollar) < min(3, soni):
+        return web.json_response({"xato": "Test tuzilmadi, buyruqni aniqroq yozib qayta urining."})
+    c.execute("INSERT INTO ai_test_log(user_id) VALUES(%s)", (u["id"],))
+    return web.json_response({"savollar": savollar})
+
+# --- jonli o'yin: vaqt nazorati ---
+def _oyin_qolgan(g):
+    if not g.get("savol_boshlangan"): return g["vaqt"]
+    r=c.execute("SELECT EXTRACT(EPOCH FROM NOW()-savol_boshlangan) otgan FROM games WHERE id=%s",(g["id"],)).fetchone()
+    return max(0.0, g["vaqt"] - float(r["otgan"] or 0))
+
+def oyin_holat_javob(g, uid):
+    jami=c.execute("SELECT COUNT(*) soni FROM game_questions WHERE game_id=%s",(g["id"],)).fetchone()["soni"]
+    players=c.execute("""SELECT gp.user_id,gp.ball,us.name,
+        (SELECT COUNT(*) FROM game_answers ga WHERE ga.game_id=gp.game_id
+         AND ga.user_id=gp.user_id AND ga.togri) togri_soni,
+        (SELECT ga.togri FROM game_answers ga WHERE ga.game_id=gp.game_id
+         AND ga.user_id=gp.user_id AND ga.tartib=%s) joriy_javob
+        FROM game_players gp LEFT JOIN users us ON us.id=gp.user_id
+        WHERE gp.game_id=%s ORDER BY gp.ball DESC, togri_soni DESC""",
+        (g["joriy"],g["id"])).fetchall()
+    for p in players:
+        p["holat"]=("togri" if p["joriy_javob"] else "xato") if p["joriy_javob"] is not None else "kutilmoqda"
+        del p["joriy_javob"]
+    meniki=any(p["user_id"]==uid for p in players)
+    for p in players: p["meniki"]=p.pop("user_id")==uid
+    javob={"id":g["id"],"holat":g["holat"],"joriy":g["joriy"],"jami":jami,"vaqt":g["vaqt"],
+           "fan":g["fan"],"mavzu":g["mavzu"],"sinf":f"{g['sinf']}-{g['harf']}",
+           "players":players,"meniki":meniki,"oqituvchi":g["teacher_id"]==uid}
+    if g["holat"]=="davom":
+        qolgan=_oyin_qolgan(g)
+        javob["qolgan"]=round(qolgan,1)
+        q=c.execute("SELECT savol,variantlar,togri FROM game_questions WHERE game_id=%s AND tartib=%s",
+                    (g["id"],g["joriy"])).fetchone()
+        mening=c.execute("SELECT tanlov,togri FROM game_answers WHERE game_id=%s AND user_id=%s AND tartib=%s",
+                         (g["id"],uid,g["joriy"])).fetchone()
+        if q:
+            javob["savol"]={"savol":q["savol"],"variantlar":_json2.loads(q["variantlar"])}
+            # to'g'ri javob faqat javob bergandan yoki vaqt tugagandan keyin ochiladi
+            if mening or qolgan<=0: javob["togri_index"]=q["togri"]
+        javob["javob_berdim"]=bool(mening)
+        if mening:
+            javob["mening_tanlov"]=mening["tanlov"]; javob["mening_togri"]=bool(mening["togri"])
+    return javob
+
+async def api_oyin_boshqar(request):
+    data=await request.json(); u=tg_user(data.get("initData",""))
+    if not u: return web.json_response({"ok":False})
+    g=c.execute("SELECT * FROM games WHERE id=%s AND teacher_id=%s",(int(data["id"]),u["id"])).fetchone()
+    if not g: return web.json_response({"ok":False})
+    amal=data.get("amal")
+    jami=c.execute("SELECT COUNT(*) soni FROM game_questions WHERE game_id=%s",(g["id"],)).fetchone()["soni"]
+    if amal=="boshla":
+        c.execute("UPDATE games SET holat='davom',joriy=0,savol_boshlangan=NOW() WHERE id=%s",(g["id"],))
+    elif amal=="keyingi":
+        if g["joriy"]+1>=jami:
+            c.execute("UPDATE games SET holat='tugadi' WHERE id=%s",(g["id"],))
+            players=c.execute("SELECT user_id,ball FROM game_players WHERE game_id=%s AND kanal='bot' ORDER BY ball DESC",(g["id"],)).fetchall()
+            for p in players:
+                try: await bot.send_message(p["user_id"],f"🏁 O'yin tugadi! Ballingiz: {p['ball']}")
+                except Exception: pass
+            g=c.execute("SELECT * FROM games WHERE id=%s",(g["id"],)).fetchone()
+            return web.json_response(oyin_holat_javob(g,u["id"]))
+        c.execute("UPDATE games SET joriy=joriy+1,savol_boshlangan=NOW() WHERE id=%s",(g["id"],))
+    g=c.execute("SELECT * FROM games WHERE id=%s",(g["id"],)).fetchone()
+    await oyin_bot_savol(g["id"])
+    return web.json_response(oyin_holat_javob(g,u["id"]))
+
+def oyin_javob_yoz(gid,uid,tartib,tanlov):
+    g=c.execute("SELECT * FROM games WHERE id=%s",(gid,)).fetchone()
+    if not g or g["holat"]!="davom" or g["joriy"]!=tartib:
+        return {"holat":"otgan","togri":False,"togri_index":None}
+    q=c.execute("SELECT togri FROM game_questions WHERE game_id=%s AND tartib=%s",(gid,tartib)).fetchone()
+    togri_index=q["togri"] if q else None
+    bor=c.execute("SELECT 1 FROM game_answers WHERE game_id=%s AND user_id=%s AND tartib=%s",(gid,uid,tartib)).fetchone()
+    if bor: return {"holat":"allaqachon","togri":False,"togri_index":togri_index}
+    if _oyin_qolgan(g)<=0:
+        return {"holat":"vaqt","togri":False,"togri_index":togri_index}
+    togri=bool(q and q["togri"]==tanlov)
+    c.execute("INSERT INTO game_answers VALUES(%s,%s,%s,%s,%s)",(gid,uid,tartib,tanlov,togri))
+    if togri: c.execute("UPDATE game_players SET ball=ball+100 WHERE game_id=%s AND user_id=%s",(gid,uid))
+    return {"holat":"ok","togri":togri,"togri_index":togri_index}
+
+async def api_oyin_javob(request):
+    data=await request.json(); u=tg_user(data.get("initData",""))
+    if not u: return web.json_response({"ok":False})
+    t=oyin_javob_yoz(int(data["id"]),u["id"],int(data["tartib"]),int(data["tanlov"]))
+    return web.json_response({"ok":t["holat"]=="ok","holat":t["holat"],
+                              "togri":t["togri"],"togri_index":t["togri_index"]})
+
+V16_JS = r"""
+// ===== V16 =====
+// --- Reytingda admin uchun 3 nuqta: foydalanuvchini o'chirish ---
+let ochiqAdminMenyu=null;
+reyting=async function(){
+  const r=await api('/api/reyting',{daraja:reytingDaraja});
+  const el=document.getElementById('reyting'); if(!el)return;
+  const sarlavha={sinf:ME.sinf+'-'+(ME.harf||'')+' sinf reytingi',maktab:(ME.maktab||'')+'-maktab reytingi',
+    hudud:(ME.tuman||'Hudud')+' reytingi',viloyat:(ME.viloyat||'Viloyat')+' reytingi'}[reytingDaraja];
+  el.innerHTML='<b>'+esc(sarlavha)+'</b>'
+    +((r.royxat||[]).map((x,i)=>{
+      let menyu='';
+      if(ME.admin&&x.uid&&!x.meniki){
+        menyu=' <span onclick="adminMenyu('+x.uid+')" style="cursor:pointer;opacity:.55;font-weight:700;padding:0 4px">&#8942;</span>';
+        if(ochiqAdminMenyu===x.uid)
+          menyu+='<button class="btn alt" style="width:auto;padding:6px 12px;margin-left:6px;color:#B03A3A" onclick="adminOchir('+x.uid+',\''+esc(x.name).replace(/'/g,"\\'")+'\')">O\'chirish</button>';
+      }
+      return '<div class="reytingqator '+(x.meniki?'meniki':'')+'">'
+      +'<span class="orin">'+(i+1)+'</span><span style="flex:1"><b>'+esc(x.name)+'</b>'+menyu
+      +'<br><span class="sub">'+(x.maktab||'?')+'-maktab &middot; '+(x.sinf||'?')+'-'+esc(x.harf||'')+'</span></span>'
+      +'<span class="coin">'+x.coins+'</span></div>';}).join('')||'<p class="sub">Hali hech kim yo\'q</p>')
+    +'<p class="sub" style="margin-top:10px">Sizning o\'rningiz: <b>'+(r.orin||'-')+'</b></p>';
+};
+function adminMenyu(uid){ochiqAdminMenyu=(ochiqAdminMenyu===uid?null:uid);reyting();}
+async function adminOchir(uid,ism){
+  if(!confirm(ism+' o\'chirilsinmi? Reytingdan, sinfdan hamma joydan ketadi. Qayta kirsa boshidan ro\'yxatdan o\'tadi.'))return;
+  const r=await api('/api/admin_ochir',{uid:uid});
+  ochiqAdminMenyu=null;
+  if(!r.ok){alert(r.xato||'Xato chiqdi');return;}
+  alert(r.name+' o\'chirildi');
+  reyting();
+}
+
+// --- O'yin yaratish: AI buyrug'i, savol soni, soniya, sinf ---
+function oyinYaratEkran(){
+  oqNav();
+  E.innerHTML=`<h2>Jonli o'yin</h2>
+  <div class="card"><b>Sinf</b><div class="row" id="oysinf" style="margin-top:10px"></div>
+  <b style="display:block;margin-top:14px">Mavzu</b>
+  <input id="oymavzu" placeholder="Masalan: Present Simple">
+  <b>Har savolga vaqt</b><div class="row" id="oyvaqt" style="margin-top:10px"></div></div>
+  <div class="card"><b>AI ga buyruq</b>
+  <textarea id="oybuyruq" rows="3" style="width:100%;box-sizing:border-box" placeholder="Masalan: Ingliz tili, Present Simple mavzusida, oson qilib tuz"></textarea>
+  <b style="display:block;margin-top:10px">Savol soni</b><div class="row" id="oysoni" style="margin-top:10px"></div>
+  <button class="btn" id="oyaibtn" onclick="oyinAi()">AI savollarni tuzsin</button></div>
+  <div class="card"><b>Qo'lda savol qo'shish</b>
+  <input id="shsavol" placeholder="Savol matni">
+  ${['A','B','C','D'].map((h,i)=>`<div style="display:flex;gap:8px;align-items:center">
+    <button class="btn alt" id="shtogri${i}" style="flex:none;width:52px" onclick="shTogri(${i})">${h}</button>
+    <input id="shvar${i}" placeholder="${h} variant${i==3?' (xohlasangiz)':''}" style="margin:6px 0"></div>`).join('')}
+  <p class="sub">To'g'ri variant harfini bosing, u yashil bo'ladi. D variantni bo'sh qoldirsangiz 3 variantli savol bo'ladi.</p>
+  <button class="btn" onclick="shQosh()">Savolni qo'shish</button></div>
+  <div id="oysavollar"></div>
+  <button class="btn" onclick="oyinYubor()">O'yinni yaratish va sinfga chaqiruv yuborish</button>`;
+  window.oyTanlov={sinf:oqSinf?oqSinf.sinf:11,harf:oqSinf?oqSinf.harf:'B',vaqt:20,soni:5,daraja:'Oson'};
+  oyinSavollar=[]; shablonTogri=0; oyChiz(); shTogri(0);
+}
+const _eskiOyChiz=oyChiz;
+oyChiz=function(){
+  _eskiOyChiz();
+  const el=document.getElementById('oysoni');
+  if(el)el.innerHTML=[3,5,10,15,20].map(n=>'<button class="btn alt '+(oyTanlov.soni==n?'sel':'')
+    +'" onclick="oyTanlov.soni='+n+';oyChiz()">'+n+' ta</button>').join('');
+};
+async function oyinAi(){
+  const buyruq=document.getElementById('oybuyruq').value.trim();
+  const mavzu=document.getElementById('oymavzu').value.trim();
+  if(!buyruq&&!mavzu){alert('AI ga buyruq yozing, masalan: Present Simple mavzusida oson qilib tuz');return;}
+  const btn=document.getElementById('oyaibtn');
+  btn.disabled=true; btn.textContent='AI tuzmoqda...';
+  const r=await api('/api/ai_test',{fan:ME.fan||'Matematika',mavzu:mavzu,buyruq:buyruq,
+    sinf:oyTanlov.sinf,soni:oyTanlov.soni||5,daraja:'Oson',oyin:'Oddiy test'});
+  btn.disabled=false; btn.textContent='AI savollarni tuzsin';
+  if(!r.savollar){alert(r.xato||'AI tuzolmadi, qayta urining');return;}
+  oyinSavollar=r.savollar; oyChiz();
+  alert(r.savollar.length+' ta savol tayyor. Tekshirib, pastdan o\'yinni yarating.');
+}
+
+// --- Jonli o'yin: taymer animatsiya, yashil/qizil, qulflash ---
+let oyinDeadline=null, oyinKalit=null, oyinSanoq=null, oyinNatija=null;
+function oyinTaymerChiz(){
+  const halqa=document.getElementById('oyinhalqa'), son=document.getElementById('oyinson');
+  if(!halqa||!oyinDeadline)return;
+  const qolgan=Math.max(0,(oyinDeadline-Date.now())/1000);
+  const jami=oyinDeadlineJami||20;
+  const foiz=qolgan/jami*100;
+  const rang=qolgan<=5?'#E05B5B':(qolgan<=10?'#E8A13A':'#2E9E5B');
+  halqa.style.background='conic-gradient('+rang+' '+foiz+'%, #E4E4E4 '+foiz+'%)';
+  if(son){son.textContent=Math.ceil(qolgan); son.style.color=rang;}
+  if(qolgan<=0){
+    clearInterval(oyinSanoq); oyinSanoq=null;
+    document.querySelectorAll('.opt').forEach(b=>b.disabled=true);
+    const y=document.getElementById('oyinvaqtjoy');
+    if(y)y.innerHTML='<p class="sub" style="color:#E05B5B;font-weight:700">Vaqt tugadi</p>';
+    setTimeout(()=>oyinYangila(true),600);
+  }
+}
+let oyinDeadlineJami=20;
+oyinYangila=async function(jim){
+  const r=await api('/api/oyin_holat',oyinId?{id:oyinId}:{});
+  const el=document.getElementById('oyinjoy'); if(!el)return;
+  if(r.yoq){el.innerHTML='<div class="card"><p class="sub">Hozir sinfingiz uchun jonli o\'yin yo\'q. O\'qituvchi boshlaganda botda xabar keladi.</p></div>';return;}
+  oyinId=r.id;
+  const kalit=r.id+':'+r.joriy;
+  if(r.holat=='davom'&&kalit!==oyinKalit){
+    oyinKalit=kalit; oyinNatija=null;
+    oyinDeadlineJami=r.vaqt||20;
+    oyinDeadline=Date.now()+(r.qolgan!=null?r.qolgan:r.vaqt)*1000;
+  }
+  let h='<div class="card"><b>'+esc(r.fan||'')+' &middot; '+esc(r.mavzu||'')+'</b>'
+    +'<p class="sub">'+esc(r.sinf)+' sinf &middot; '+r.jami+' savol &middot; har savolga '+r.vaqt+' soniya</p>';
+  if(r.holat=='kutilmoqda'){
+    h+='<p><b>Qatnashuvchilar ('+r.players.length+')</b></p>'+oyinReyting(r);
+    if(r.oqituvchi)h+='<button class="btn" onclick="oyinBoshqar(\'boshla\')">O\'yinni boshlash</button>';
+    else if(!r.meniki)h+='<button class="btn" onclick="oyinTayyor()">Tayyorman</button>';
+    else h+='<p class="sub">Tayyorsiz. O\'qituvchi boshlashini kuting...</p>';
+  }else if(r.holat=='davom'&&r.savol){
+    const qolgan=r.qolgan!=null?r.qolgan:r.vaqt;
+    h+='<div style="display:flex;justify-content:space-between;align-items:center">'
+      +'<p class="sub">Savol '+(r.joriy+1)+' / '+r.jami+'</p>'
+      +'<div id="oyinhalqa" style="width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center">'
+      +'<div style="width:42px;height:42px;border-radius:50%;background:var(--card,#fff);display:flex;align-items:center;justify-content:center">'
+      +'<b id="oyinson" style="font-size:19px">'+Math.ceil(qolgan)+'</b></div></div></div>'
+      +'<p style="font-size:19px"><b>'+esc(r.savol.savol)+'</b></p><div id="oyinvaqtjoy"></div>';
+    if(r.oqituvchi){
+      const togri=r.players.filter(p=>p.holat=='togri').length;
+      const xato=r.players.filter(p=>p.holat=='xato').length;
+      const kut=r.players.filter(p=>p.holat=='kutilmoqda').length;
+      h+='<div class="row" style="margin:10px 0">'
+        +'<span class="badge" style="background:#CDEBD8">To\'g\'ri: '+togri+'</span>'
+        +'<span class="badge" style="background:#F5C6C6">Xato: '+xato+'</span>'
+        +'<span class="badge">Kutilmoqda: '+kut+'</span></div>'
+        +oyinReyting(r)
+        +'<button class="btn" onclick="oyinBoshqar(\'keyingi\')">'
+        +(r.joriy+1>=r.jami?'O\'yinni yakunlash':'Keyingi savol')+'</button>';
+    }else{
+      const tanlov=(oyinNatija&&oyinNatija.kalit==kalit)?oyinNatija.tanlov:r.mening_tanlov;
+      const togriIdx=(oyinNatija&&oyinNatija.kalit==kalit)?oyinNatija.togri_index:r.togri_index;
+      const qulf=r.javob_berdim||tanlov!=null||qolgan<=0;
+      h+=r.savol.variantlar.map((v,i)=>{
+        let uslub='';
+        if(togriIdx!=null&&i==togriIdx)uslub='background:#2E9E5B;color:#fff;border-color:#2E9E5B';
+        else if(tanlov!=null&&i==tanlov)uslub='background:#E05B5B;color:#fff;border-color:#E05B5B';
+        return '<button class="btn alt opt" style="'+uslub+'" '+(qulf?'disabled':'')
+          +' onclick="oyinJavob('+r.joriy+','+i+')">'+'ABCD'[i]+') '+esc(v)+'</button>';
+      }).join('');
+      if(r.javob_berdim||tanlov!=null)
+        h+='<p class="sub">'+((r.mening_togri||(oyinNatija&&oyinNatija.togri))?'To\'g\'ri! +100 ball':'Xato')
+          +'. Keyingi savolni kuting...</p>'+oyinReyting(r);
+      else if(qolgan<=0)
+        h+='<p class="sub" style="color:#E05B5B;font-weight:700">Vaqt tugadi, javob qabul qilinmadi</p>'+oyinReyting(r);
+    }
+  }else if(r.holat=='tugadi'){
+    h+='<p style="font-size:20px"><b>Natijalar</b></p>'+oyinReyting(r);
+    if(r.oqituvchi)h+='<button class="btn alt" onclick="oqituvchi()">Panelga qaytish</button>';
+  }
+  el.innerHTML=h+'</div>';
+  clearInterval(oyinSanoq);
+  if(r.holat=='davom'){oyinTaymerChiz(); oyinSanoq=setInterval(oyinTaymerChiz,100);}
+};
+async function oyinJavob(tartib,tanlov){
+  document.querySelectorAll('.opt').forEach(b=>b.disabled=true);
+  const r=await api('/api/oyin_javob',{id:oyinId,tartib:tartib,tanlov:tanlov});
+  oyinNatija={kalit:oyinKalit,tanlov:tanlov,togri_index:r.togri_index,togri:r.togri};
+  if(r.holat=='vaqt')alert('Vaqt tugadi, javob qabul qilinmadi');
+  oyinYangila(true);
+}
+"""
+MINIAPP_HTML = MINIAPP_HTML.replace("boshlanish();\n</script>",
+                                    V16_JS + "\nboshlanish();\n</script>")
+
+
 def main():
     app = web.Application()
     app.router.add_get("/", health)
@@ -2791,6 +3170,7 @@ def main():
     app.router.add_post("/api/oyin_tayyor", api_oyin_tayyor)
     app.router.add_post("/api/oyin_boshqar", api_oyin_boshqar)
     app.router.add_post("/api/oyin_javob", api_oyin_javob)
+    app.router.add_post("/api/admin_ochir", api_admin_ochir)
     app.router.add_post("/api/elon_yubor", api_elon_yubor)
     app.router.add_post("/api/elonlar", api_elonlar)
     app.router.add_post("/api/chat_reaksiya", api_chat_reaksiya)
