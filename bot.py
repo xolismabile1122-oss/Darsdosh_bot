@@ -3875,19 +3875,19 @@ async function mavzuYubor19(){
   const joy=document.getElementById("mjoy19"); joy.innerHTML="<div class=card><p class=sub>AI siz uchun tayyorlamoqda...</p></div>";
   const r=await api("/api/mavzu_rejim",{fan:fan19,mavzu:mavzu,rejim:rejim19});
   if(r.xato){joy.innerHTML="<div class=card><p>"+esc(r.xato)+"</p></div>";return;}
-  if(rejim19=="tiklash")joy.innerHTML="<div class=card><b>"+esc(mavzu)+"</b><p>"+esc(r.tushuntirish||"")+"</p><p><b>Qoida:</b> "+esc(r.qoida||"")+"</p><p><b>Misol:</b> "+esc(r.misol||"")+"</p></div><button class=\"btn alt\" onclick=bosh()>Bosh sahifaga qaytish</button>";
+  if(rejim19=="tiklash")joy.innerHTML="<div class=card><b>"+esc(mavzu)+"</b><p>"+esc(r.tushuntirish||"")+"</p><p><b>Qoida:</b> "+esc(r.qoida||"")+"</p><p><b>Misol:</b> "+esc(r.misol||"")+"</p></div>";
   else if(rejim19=="qadam"){window._qadam=r.qadamlar||[];window._qadamI=0;
     joy.innerHTML="<div class=card><b>Masala:</b><p>"+esc(r.masala||"")+"</p><div id=qadamjoy></div>"+
-     "<button class=btn onclick=qadamKeyingi()>Keyingi qadam</button><p class=sub id=qjavob></p></div><button class=\"btn alt\" onclick=bosh()>Bosh sahifaga qaytish</button>";
+     "<button class=btn onclick=qadamKeyingi()>Keyingi qadam</button><p class=sub id=qjavob></p></div>";
     window._qjavob=r.javob||"";}
-  else if(rejim19=="fakt")joy.innerHTML=(r.kartalar||[]).map(k=>"<button class=\"btn alt\" style=text-align:left onclick=\"this.innerHTML='"+esc(k.javob||"").replace(/'/g,"")+"'\">"+esc(k.savol||"")+"</button>").join("")+"<button class=btn alt onclick=bosh()>Bosh sahifaga qaytish</button>";
+  else if(rejim19=="fakt")joy.innerHTML=(r.kartalar||[]).map(k=>"<button class=\"btn alt\" style=text-align:left onclick=\"this.innerHTML='"+esc(k.javob||"").replace(/'/g,"")+"'\">"+esc(k.savol||"")+"</button>").join("");
   else if(rejim19=="test"){window._test19=r.savollar||[];window._testI=0;window._testT=0;testChiz19();}
 }
 function qadamKeyingi(){const j=document.getElementById("qadamjoy");if(!j)return;
   if(window._qadamI<window._qadam.length){j.innerHTML+="<p>"+esc(window._qadam[window._qadamI])+"</p>";window._qadamI++;}
   else document.getElementById("qjavob").textContent="Javob: "+window._qjavob;}
 function testChiz19(){const joy=document.getElementById("mjoy19");const s=window._test19[window._testI];
-  if(!s){joy.innerHTML="<div class=card><h2>"+window._testT+" / "+window._test19.length+"</h2></div><button class=\"btn alt\" onclick=bosh()>Bosh sahifaga qaytish</button>";return;}
+  if(!s){joy.innerHTML="<div class=card><h2>"+window._testT+" / "+window._test19.length+"</h2></div>";return;}
   joy.innerHTML="<div class=card><p class=sub>"+(window._testI+1)+" / "+window._test19.length+"</p><b>"+esc(s.savol)+"</b>"+
    s.variantlar.map((v,i)=>"<button class=\"btn alt opt\" onclick=testJavob19(this,"+i+")>"+esc(v)+"</button>").join("")+
    "<p class=sub id=tizoh></p></div>";}
