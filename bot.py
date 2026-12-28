@@ -36,6 +36,8 @@ c.execute("CREATE TABLE IF NOT EXISTS ai_chats(id SERIAL PRIMARY KEY, user_id BI
 c.execute("ALTER TABLE ai_messages ADD COLUMN IF NOT EXISTS chat_id INTEGER")
 c.execute("CREATE TABLE IF NOT EXISTS results(id SERIAL PRIMARY KEY, user_id BIGINT, fan TEXT, mavzu TEXT, togri INTEGER, jami INTEGER, sana TIMESTAMP DEFAULT NOW())")
 c.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'oquvchi'")
+for _ustun in ["viloyat TEXT","tuman TEXT","maktab INTEGER","harf TEXT"]:
+    c.execute(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {_ustun}")
 c.execute("CREATE TABLE IF NOT EXISTS books(id SERIAL PRIMARY KEY, user_id BIGINT, title TEXT, author TEXT, status TEXT DEFAULT 'mavjud')")
 c.execute("ALTER TABLE books ADD COLUMN IF NOT EXISTS requested_by BIGINT")
 
@@ -68,6 +70,12 @@ def menu():
 
 def fanlar_kb(prefix):
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f, callback_data=f"{prefix}:{f}")] for f in FANLAR])
+
+def profil_qator(uid):
+    return c.execute("SELECT * FROM users WHERE id=%s",(uid,)).fetchone()
+def maktab_toliqmi(u):
+    return bool(u and u.get("viloyat") and u.get("tuman") and u.get("maktab"))
+MAKTAB_SHART="us.viloyat=me.viloyat AND lower(us.tuman)=lower(me.tuman) AND us.maktab=me.maktab"
 
 def coin(uid, n):
     c.execute("UPDATE users SET coins=coins+%s WHERE id=%s", (n, uid))
@@ -134,7 +142,7 @@ async def savol_saqlash(m: Message, state: FSMContext):
 
 @dp.callback_query(F.data == "savollar")
 async def savollar(cb: CallbackQuery):
-    rows = c.execute("SELECT * FROM questions WHERE status='ochiq' AND user_id!=%s ORDER BY id DESC LIMIT 10", (cb.from_user.id,)).fetchall()
+    rows = c.execute(f"SELECT q.* FROM questions q JOIN users us ON us.id=q.user_id JOIN users me ON me.id=%s WHERE {MAKTAB_SHART} AND q.status='ochiq' AND q.user_id!=%s ORDER BY q.id DESC LIMIT 10", (cb.from_user.id,cb.from_user.id)).fetchall()
     if not rows:
         await cb.message.answer("Hozircha ochiq savollar yo'q. Keyinroq qarang 🙂"); await cb.answer(); return
     for q in rows:
@@ -173,7 +181,7 @@ async def kitoblar(m: Message):
 
 @dp.callback_query(F.data == "kitob_royxat")
 async def kitob_royxat(cb: CallbackQuery):
-    rows = c.execute("SELECT * FROM books WHERE status='mavjud' ORDER BY id DESC LIMIT 20").fetchall()
+    rows = c.execute(f"SELECT b.* FROM books b JOIN users us ON us.id=b.user_id JOIN users me ON me.id=%s WHERE {MAKTAB_SHART} AND b.status='mavjud' ORDER BY b.id DESC LIMIT 20",(cb.from_user.id,)).fetchall()
     if not rows:
         await cb.message.answer("Katalog hozircha bo'sh. Birinchi bo'lib kitob qo'shing!"); await cb.answer(); return
     for b in rows:
@@ -241,8 +249,9 @@ async def kitob_saqlash(m: Message, state: FSMContext):
 @dp.message(F.text == "🪙 Mening koinlarim va reyting")
 async def koinlar(m: Message):
     u = c.execute("SELECT * FROM users WHERE id=%s", (m.from_user.id,)).fetchone()
-    top = c.execute("SELECT name,sinf,coins FROM users ORDER BY coins DESC LIMIT 10").fetchall()
-    txt = f"🪙 Sizning koinlaringiz: {u['coins'] if u else 0}\n\n🏆 Reyting:\n"
+    top = c.execute(f"""SELECT us.name,us.sinf,us.harf,us.coins FROM users us JOIN users me ON me.id=%s
+        WHERE {MAKTAB_SHART} AND us.role='oquvchi' ORDER BY us.coins DESC LIMIT 10""",(m.from_user.id,)).fetchall() if maktab_toliqmi(u) else []
+    txt = f"🪙 Sizning koinlaringiz: {u['coins'] if u else 0}\n\n🏆 Maktabingiz reytingi:\n" if maktab_toliqmi(u) else "🪙 Koinlaringiz: "+str(u['coins'] if u else 0)+"\n\nReyting uchun ilovada maktabingizni kiriting: /start"
     txt += "\n".join(f"{i+1}. {t['name']} ({t['sinf']}-sinf) — {t['coins']} koin" for i,t in enumerate(top)) or "Hali hech kim yo'q"
     txt += "\n\nOy yakunida eng faol o'quvchilar kitob va sovg'alar oladi 🎁"
     await m.answer(txt)
@@ -285,16 +294,20 @@ async def api_me(request):
     data = await request.json()
     u = tg_user(data.get("initData", ""))
     if not u: return web.json_response({})
-    qator = c.execute("SELECT name,sinf,coins,role FROM users WHERE id=%s", (u["id"],)).fetchone()
+    qator = c.execute("SELECT name,sinf,coins,role,viloyat,tuman,maktab,harf FROM users WHERE id=%s", (u["id"],)).fetchone()
     return web.json_response(qator or {})
 
 async def api_profile(request):
     data = await request.json()
     u = tg_user(data.get("initData", ""))
     if not u: return web.json_response({"ok": False})
-    c.execute("INSERT INTO users(id,name,sinf,role) VALUES(%s,%s,%s,%s) "
-              "ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, sinf=EXCLUDED.sinf, role=EXCLUDED.role",
-              (u["id"], u.get("first_name", ""), int(data["sinf"]), data["role"]))
+    ism=(data.get("ism") or u.get("first_name","")).strip()[:80]
+    c.execute("INSERT INTO users(id,name,sinf,role,viloyat,tuman,maktab,harf) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) "
+              "ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, sinf=EXCLUDED.sinf, role=EXCLUDED.role, "
+              "viloyat=EXCLUDED.viloyat, tuman=EXCLUDED.tuman, maktab=EXCLUDED.maktab, harf=EXCLUDED.harf",
+              (u["id"], ism, int(data["sinf"]), data["role"], (data.get("viloyat") or "")[:60],
+               (data.get("tuman") or "").strip()[:60], int(data["maktab"]) if str(data.get("maktab","")).isdigit() else None,
+               (data.get("harf") or "")[:3]))
     return web.json_response({"ok": True})
 
 
@@ -332,7 +345,13 @@ async def api_teacher(request):
 async def api_books(request):
     data=await request.json(); u=tg_user(data.get("initData",""))
     c.execute("UPDATE books SET status='mavjud',requested_by=NULL WHERE status='yolda' AND holat_sana < NOW() - INTERVAL '3 days'")
-    rows=c.execute("SELECT id,title,author,status,user_id FROM books ORDER BY id DESC LIMIT 30").fetchall()
+    me=profil_qator(u["id"]) if u else None
+    if maktab_toliqmi(me):
+        rows=c.execute(f"""SELECT b.id,b.title,b.author,b.status,b.user_id FROM books b
+            JOIN users us ON us.id=b.user_id JOIN users me ON me.id=%s
+            WHERE {MAKTAB_SHART} ORDER BY b.id DESC LIMIT 30""",(u["id"],)).fetchall()
+    else:
+        rows=c.execute("SELECT id,title,author,status,user_id FROM books WHERE user_id=%s ORDER BY id DESC LIMIT 30",(u["id"] if u else 0,)).fetchall()
     rows=[r for r in rows if r["status"]!="tekshiruvda" or (u and r["user_id"]==u["id"])]
     for r in rows: r["meniki"]=bool(u and r.pop("user_id")==u["id"])
     return web.json_response({"royxat":rows})
@@ -403,7 +422,7 @@ async def api_ai(request):
     reyting=c.execute("SELECT name,coins FROM users ORDER BY coins DESC LIMIT 5").fetchall()
     reyting_matn=", ".join(f"{r['name']}: {r['coins']}" for r in reyting) or "hali yo'q"
     orin=c.execute("SELECT COUNT(*)+1 soni FROM users WHERE coins>%s",(profil.get('coins') or 0,)).fetchone()["soni"]
-    savollar=c.execute("SELECT fan,text FROM questions WHERE status='ochiq' ORDER BY id DESC LIMIT 5").fetchall()
+    savollar=c.execute(f"SELECT q.fan,q.text FROM questions q JOIN users us ON us.id=q.user_id JOIN users me ON me.id=%s WHERE {MAKTAB_SHART} AND q.status='ochiq' ORDER BY q.id DESC LIMIT 5",(u["id"],)).fetchall()
     savol_matn="; ".join(f"[{s['fan']}] {s['text']}" for s in savollar) or "ochiq savol yo'q"
     tizim=(f"Sen Darsdosh ilovasining AI yordamchisisan va loyihaning hamma ma'lumotini bilasan.\n"
            f"O'quvchi: {profil.get('name','')}, {profil.get('sinf','?')}-sinf, koini: {profil.get('coins',0)}, reytingdagi o'rni: {orin}.\n"
@@ -715,8 +734,14 @@ async def foydali_cb(cb: CallbackQuery):
 
 async def api_savollar(request):
     data=await request.json(); u=tg_user(data.get("initData",""))
-    rows=c.execute("""SELECT q.id,q.fan,q.text,q.status,q.user_id,us.name muallif FROM questions q
-        LEFT JOIN users us ON us.id=q.user_id ORDER BY q.id DESC LIMIT 20""").fetchall()
+    me=profil_qator(u["id"]) if u else None
+    if maktab_toliqmi(me):
+        rows=c.execute(f"""SELECT q.id,q.fan,q.text,q.status,q.user_id,us.name muallif FROM questions q
+            JOIN users us ON us.id=q.user_id JOIN users me ON me.id=%s
+            WHERE {MAKTAB_SHART} ORDER BY q.id DESC LIMIT 20""",(u["id"],)).fetchall()
+    else:
+        rows=c.execute("""SELECT q.id,q.fan,q.text,q.status,q.user_id,us.name muallif FROM questions q
+            LEFT JOIN users us ON us.id=q.user_id WHERE q.user_id=%s ORDER BY q.id DESC LIMIT 20""",(u["id"] if u else 0,)).fetchall()
     for q in rows:
         q["meniki"]=bool(u and q.pop("user_id")==u["id"])
         q["javoblar"]=c.execute("""SELECT a.id,a.text,a.foydali,us.name muallif FROM answers a
@@ -751,18 +776,30 @@ async def api_foydali(request):
 
 async def api_reyting(request):
     data=await request.json(); u=tg_user(data.get("initData",""))
-    profil=c.execute("SELECT sinf,coins FROM users WHERE id=%s",(u["id"],)).fetchone() if u else None
-    sinf=(profil or {}).get("sinf") or 11
-    rows=c.execute("SELECT name,coins FROM users WHERE sinf=%s ORDER BY coins DESC LIMIT 10",(sinf,)).fetchall()
-    orin=c.execute("SELECT COUNT(*)+1 soni FROM users WHERE sinf=%s AND coins>%s",
-                   (sinf,(profil or {}).get("coins") or 0)).fetchone()["soni"]
+    if not u: return web.json_response({"royxat":[],"orin":0})
+    me=profil_qator(u["id"]); daraja=data.get("daraja","maktab")
+    if not maktab_toliqmi(me): return web.json_response({"royxat":[],"orin":0,"toliq_emas":True})
+    shart={"sinf":"us.sinf=me.sinf AND us.harf=me.harf AND "+MAKTAB_SHART,
+           "maktab":MAKTAB_SHART,
+           "hudud":"us.viloyat=me.viloyat AND lower(us.tuman)=lower(me.tuman)",
+           "viloyat":"us.viloyat=me.viloyat"}.get(daraja,MAKTAB_SHART)
+    rows=c.execute(f"""SELECT us.name,us.coins,us.sinf,us.harf,us.maktab,us.id FROM users us
+        JOIN users me ON me.id=%s WHERE {shart} AND us.role='oquvchi'
+        ORDER BY us.coins DESC LIMIT 20""",(u["id"],)).fetchall()
+    for r in rows: r["meniki"]=r.pop("id")==u["id"]
+    orin=c.execute(f"""SELECT COUNT(*)+1 soni FROM users us JOIN users me ON me.id=%s
+        WHERE {shart} AND us.role='oquvchi' AND us.coins>me.coins""",(u["id"],)).fetchone()["soni"]
     return web.json_response({"royxat":rows,"orin":orin})
 
 async def api_kutubxona(request):
     data=await request.json(); u=tg_user(data.get("initData",""))
-    rows=c.execute("""SELECT b.id,b.title,b.author,b.status,us.name egasi FROM books b
-        LEFT JOIN users us ON us.id=b.user_id
-        WHERE b.status IN ('tekshiruvda','yolda','kutubxonada','berildi') ORDER BY b.id DESC""").fetchall()
+    me=profil_qator(u["id"]) if u else None
+    if maktab_toliqmi(me):
+        rows=c.execute(f"""SELECT b.id,b.title,b.author,b.status,us.name egasi FROM books b
+            JOIN users us ON us.id=b.user_id JOIN users me ON me.id=%s
+            WHERE {MAKTAB_SHART} AND b.status IN ('tekshiruvda','yolda','kutubxonada','berildi')
+            ORDER BY b.id DESC""",(u["id"],)).fetchall()
+    else: rows=[]
     return web.json_response({"royxat":rows})
 
 async def api_kutubxona_harakat(request):
@@ -902,7 +939,7 @@ AMAL_NOMLARI = {
     "AiHolat:suhbat": "AI suhbat", "QidirHolat:matn": "mavzu qidirish",
     "BotTestHolat:yechish": "test yechish",
     "DarslikState:havola": "darslik yuklash", "DarslikState:sinf": "darslik yuklash",
-    "DarslikState:fan": "darslik yuklash",
+    "DarslikState:fan": "darslik yuklash", "AdminHolat:matn": "umumiy xabar",
 }
 
 @dp.message(Command("bekor"))
@@ -1058,6 +1095,45 @@ async def cb_tugma_natija(cb: CallbackQuery):
         f"• {r['fan']} · {r['mavzu']} — <b>{r['togri']}/{r['jami']}</b>" for r in rows)
     txt += f"\n\nO'rtacha: <b>{round(togri/jami*100) if jami else 0}%</b>"
     await cb.message.answer(txt, parse_mode="HTML")
+
+
+# --- Admin (buyruqlar menyuda chiqmaydi) ---
+class AdminHolat(StatesGroup):
+    matn = State()
+def adminmi(uid):
+    return str(uid) == os.getenv("ADMIN_ID","").strip() and os.getenv("ADMIN_ID","").strip() != ""
+@dp.message(Command("idim"))
+async def cmd_idim(m: Message):
+    await m.answer(f"Sizning ID: <code>{m.from_user.id}</code>", parse_mode="HTML")
+@dp.message(Command("foydalanuvchilar"))
+async def cmd_foydalanuvchilar(m: Message):
+    if not adminmi(m.from_user.id): return
+    rows=c.execute("SELECT name,role,viloyat,tuman,maktab,sinf,harf,coins FROM users ORDER BY coins DESC LIMIT 50").fetchall()
+    jami=c.execute("SELECT COUNT(*) soni FROM users").fetchone()["soni"]
+    txt=f"👥 Jami foydalanuvchi: {jami}\n\n" + "\n".join(
+        f"{i+1}. {r['name']} · {r['tuman'] or '?'} {r['maktab'] or '?'}-maktab · {r['sinf'] or '?'}-{r['harf'] or ''} · 🪙{r['coins']}"
+        for i,r in enumerate(rows))
+    await m.answer(txt[:4000])
+@dp.message(Command("xabar"))
+async def cmd_xabar(m: Message, state: FSMContext):
+    if not adminmi(m.from_user.id): return
+    matn=(m.text or "").partition(" ")[2].strip()
+    if not matn:
+        await state.set_state(AdminHolat.matn)
+        await m.answer("Hammaga yuboriladigan xabarni yozing. Bekor qilish: ❌ tugma"); return
+    await xabar_yubor(m, matn)
+@dp.message(AdminHolat.matn, F.text, ~F.text.startswith("/"), F.text != "❌ Amalni bekor qilish")
+async def admin_matn(m: Message, state: FSMContext):
+    await state.clear(); await xabar_yubor(m, m.text)
+async def xabar_yubor(m: Message, matn):
+    rows=c.execute("SELECT id FROM users").fetchall()
+    yetdi=0
+    for r in rows:
+        try:
+            await bot.send_message(r["id"], "📢 <b>Darsdosh</b>\n\n"+matn, parse_mode="HTML"); yetdi+=1
+        except Exception: pass
+        await asyncio.sleep(0.05)
+    await m.answer(f"✅ Xabar {yetdi}/{len(rows)} foydalanuvchiga yetdi")
 
 # --- darslikdan qidirish botda ---
 async def qidir_natija(m, q):
@@ -1318,13 +1394,13 @@ function oyinlar(){
   document.getElementById('nav').classList.remove('hide');
   if(!OYINLAR[oyinTanlov.fan].includes(oyinTanlov.oyin))oyinTanlov.oyin=OYINLAR[oyinTanlov.fan][0];
   const tugma=(qiymat,matn,maydon)=>`<button class="btn alt ${oyinTanlov[maydon]==qiymat?'sel':''}" onclick="oyinTanlov.${maydon}='${qiymat}';oyinlar()">${matn}</button>`;
-  E.innerHTML=`<h2>🎮 O'yinlar</h2><p class="sub">Fan, mavzu va darajani tanlang — testni AI tuzib beradi.</p>
-  <div class="card"><b>📚 Fan</b><div class="row">${Object.keys(OYINLAR).map(f=>tugma(f,f,'fan')).join('')}</div></div>
-  <div class="card"><b>🎲 O'yin turi</b><div class="row">${OYINLAR[oyinTanlov.fan].map(o=>tugma(o,o,'oyin')).join('')}</div></div>
-  <div class="card"><b>📌 Mavzu</b><input id="oyinmavzu" placeholder="Masalan: kasrlar, Present Simple..." value="${esc(oyinTanlov.mavzu||'')}">
+  E.innerHTML=`<h2>O'yinlar</h2><p class="sub">Fan, mavzu va darajani tanlang — testni AI tuzib beradi.</p>
+  <div class="card"><b>Fan</b><div class="row">${Object.keys(OYINLAR).map(f=>tugma(f,f,'fan')).join('')}</div></div>
+  <div class="card"><b>O'yin turi</b><div class="row">${OYINLAR[oyinTanlov.fan].map(o=>tugma(o,o,'oyin')).join('')}</div></div>
+  <div class="card"><b>Mavzu</b><input id="oyinmavzu" placeholder="Masalan: kasrlar, Present Simple..." value="${esc(oyinTanlov.mavzu||'')}">
   <p class="sub">Bo'sh qoldirsangiz, umumiy takrorlash bo'ladi.</p></div>
-  <div class="card"><b>📊 Daraja</b><div class="row">${['Oson',"O'rta",'Qiyin','Olimpiada'].map(d=>tugma(d,d,'daraja')).join('')}</div></div>
-  <div class="card"><b>❓ Savollar soni</b><div class="row">${[5,10].map(n=>`<button class="btn alt ${oyinTanlov.soni==n?'sel':''}" onclick="oyinTanlov.soni=${n};oyinlar()">${n} ta</button>`).join('')}</div></div>
+  <div class="card"><b>Daraja</b><div class="row">${['Oson',"O'rta",'Qiyin','Olimpiada'].map(d=>tugma(d,d,'daraja')).join('')}</div></div>
+  <div class="card"><b>Savollar soni</b><div class="row">${[5,10].map(n=>`<button class="btn alt ${oyinTanlov.soni==n?'sel':''}" onclick="oyinTanlov.soni=${n};oyinlar()">${n} ta</button>`).join('')}</div></div>
   <button class="btn" id="oyinbtn" onclick="oyinBoshla()">🚀 AI test tuzsin</button>
   <div id="oyinjoy"></div>`;
   window.scrollTo(0,0);
@@ -1358,6 +1434,115 @@ function oyinDaraja(qadam){
   i=Math.max(0,Math.min(darajalar.length-1,i));
   oyinTanlov.daraja=darajalar[i];
   oyinlar(); oyinBoshla();
+}
+
+// --- Dizayn: chip tugmalar, loading ---
+(function(){
+ const s=document.createElement('style');
+ s.textContent=`
+ .row{flex-wrap:wrap;gap:8px}
+ .row .btn{flex:0 1 auto;width:auto;min-width:0;padding:11px 18px;border-radius:999px;font-size:15px;margin:0}
+ .btn{border-radius:16px}
+ .btn.sel{background:#24307A;color:#fff;box-shadow:0 6px 16px rgba(36,48,122,.3)}
+ .card{box-shadow:0 2px 10px rgba(36,48,122,.06);border:1px solid #ECEEF8}
+ select{width:100%;padding:15px;border:2px solid #E3E6F5;border-radius:16px;font-size:16px;margin:6px 0;background:#fff;outline:none}
+ .yuklanmoqda{position:relative;pointer-events:none;opacity:.75}
+ .yuklanmoqda::after{content:'';display:inline-block;width:15px;height:15px;margin-left:9px;vertical-align:-2px;
+   border:2.5px solid rgba(128,140,200,.35);border-top-color:currentColor;border-radius:50%;animation:aylanish .7s linear infinite}
+ @keyframes aylanish{to{transform:rotate(360deg)}}
+ #yukchiziq{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,#5B6CFF,#F2C94C);
+   z-index:99;transition:width .25s ease,opacity .3s;opacity:0}
+ .reytingqator{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #F0F1F8}
+ .reytingqator:last-child{border-bottom:0}
+ .orin{width:30px;height:30px;border-radius:50%;background:#EEF0FA;color:#24307A;font-weight:800;
+   display:flex;align-items:center;justify-content:center;font-size:14px;flex:none}
+ .reytingqator.meniki{background:#FFF7DE;border-radius:14px;padding-left:8px;padding-right:8px}`;
+ document.head.appendChild(s);
+ const ch=document.createElement('div'); ch.id='yukchiziq'; document.body.appendChild(ch);
+ let yukSoni=0;
+ window.yukBoshla=function(){yukSoni++;ch.style.opacity=1;ch.style.width='72%';};
+ window.yukTugat=function(){yukSoni=Math.max(0,yukSoni-1);
+   if(!yukSoni){ch.style.width='100%';setTimeout(()=>{ch.style.opacity=0;ch.style.width='0';},260);}};
+ document.addEventListener('click',e=>{
+   const b=e.target.closest('button'); if(!b||b.disabled)return;
+   b.classList.add('yuklanmoqda');
+   setTimeout(()=>b.classList.remove('yuklanmoqda'),1100);
+ },true);
+ const eskiApi=api;
+ api=async function(yol,body){yukBoshla();try{return await eskiApi(yol,body);}finally{yukTugat();}};
+})();
+// --- Ro'yxatdan o'tish ---
+const VILOYATLAR=["Toshkent shahri","Toshkent viloyati","Andijon","Buxoro","Farg'ona","Jizzax","Xorazm",
+ "Namangan","Navoiy","Qashqadaryo","Qoraqalpog'iston","Samarqand","Sirdaryo","Surxondaryo"];
+async function boshlanish(){
+  const m=await api('/api/me',{});
+  if(m&&m.sinf&&m.maktab&&m.tuman){ME={...ME,...m};bosh();}
+  else{if(m)ME={...ME,...m};salom();}
+}
+function salom(){
+  document.getElementById('nav').classList.add('hide');
+  tanlov={role:ME.role||'oquvchi',sinf:ME.sinf||9,harf:ME.harf||'A',viloyat:ME.viloyat||VILOYATLAR[0]};
+  E.innerHTML=`<h1>DARSDOSH</h1><p class="sub">Assalomu alaykum! Bir marta ma'lumotingizni kiriting,
+  shunda savollar, kitoblar va reyting faqat maktabingizdagilarga ko'rinadi.</p>
+  <div class="card"><b>Ism familiya</b>
+  <input id="rism" placeholder="Masalan: Isomiddinov Qudratillo" value="${esc(ME.name&&ME.maktab?ME.name:'')}">
+  <b>Kimligingiz</b><div class="row" id="rol"></div></div>
+  <div class="card"><b>Viloyat</b>
+  <select id="rviloyat">${VILOYATLAR.map(v=>`<option ${v==tanlov.viloyat?'selected':''}>${v}</option>`).join('')}</select>
+  <b>Tuman / shahar</b><input id="rtuman" placeholder="Masalan: Yunusobod" value="${esc(ME.tuman||'')}">
+  <b>Maktab raqami</b><input id="rmaktab" type="number" inputmode="numeric" placeholder="Masalan: 12" value="${ME.maktab||''}"></div>
+  <div class="card"><b>Sinf</b><div class="row" id="sinf"></div>
+  <b style="display:block;margin-top:14px">Sinf harfi</b><div class="row" id="harf"></div></div>
+  <button class="btn" onclick="boshlash()">Boshlash</button>`;
+  chiz();
+}
+function chiz(){
+  document.getElementById('rol').innerHTML=[["oquvchi","O'quvchi"],["oqituvchi","O'qituvchi"],["kutubxonachi","Kutubxonachi"]]
+    .map(([v,t])=>`<button class="btn alt ${tanlov.role==v?'sel':''}" onclick="tanlov.role='${v}';chiz()">${t}</button>`).join('');
+  document.getElementById('sinf').innerHTML=[5,6,7,8,9,10,11]
+    .map(s=>`<button class="btn alt ${tanlov.sinf==s?'sel':''}" onclick="tanlov.sinf=${s};chiz()">${s}</button>`).join('');
+  document.getElementById('harf').innerHTML=['A','B','V','G','D','E']
+    .map(h=>`<button class="btn alt ${tanlov.harf==h?'sel':''}" onclick="tanlov.harf='${h}';chiz()">${h}</button>`).join('');
+}
+async function boshlash(){
+  const ism=document.getElementById('rism').value.trim();
+  const tuman=document.getElementById('rtuman').value.trim();
+  const maktab=document.getElementById('rmaktab').value.trim();
+  const viloyat=document.getElementById('rviloyat').value;
+  if(ism.split(' ').length<2){alert('Ism va familiyangizni yozing');return;}
+  if(!tuman){alert('Tuman/shaharni yozing');return;}
+  if(!maktab){alert('Maktab raqamini yozing');return;}
+  const yangi={...tanlov,ism:ism,viloyat:viloyat,tuman:tuman,maktab:maktab,name:ism};
+  await api('/api/profile',yangi);
+  ME={...ME,...yangi,maktab:parseInt(maktab)};
+  bosh();
+}
+// --- Profil va reyting yorliqlari ---
+let reytingDaraja='maktab';
+function profil(){
+  document.getElementById('nav').classList.remove('hide');
+  const rol=ME.role=='oqituvchi'?"O'qituvchi":ME.role=='kutubxonachi'?'Kutubxonachi':"O'quvchi";
+  E.innerHTML=`<h2>Profilim</h2><div class="card">
+  <p style="font-size:19px;margin:4px 0"><b>${esc(ME.name||'')}</b></p>
+  <p class="sub">${rol} · ${esc(ME.tuman||'')} · ${ME.maktab||'?'}-maktab · ${ME.sinf||'?'}-${esc(ME.harf||'')}</p>
+  <p class="coin" style="font-size:18px">${ME.coins||0} koin</p></div>
+  <div class="tabs">${[['sinf','Sinfim'],['maktab','Maktabim'],['hudud','Hudud'],['viloyat','Viloyat']]
+    .map(([v,t])=>`<button class="${reytingDaraja==v?'on':''}" onclick="reytingDaraja='${v}';profil()">${t}</button>`).join('')}</div>
+  <div class="card" id="reyting"><p class="sub">Reyting yuklanmoqda...</p></div>
+  <button class="btn alt" onclick="salom()">Ma'lumotlarni o'zgartirish</button>`;
+  reyting();
+}
+async function reyting(){
+  const r=await api('/api/reyting',{daraja:reytingDaraja});
+  const el=document.getElementById('reyting'); if(!el)return;
+  const sarlavha={sinf:ME.sinf+'-'+(ME.harf||'')+' sinf reytingi',maktab:(ME.maktab||'')+'-maktab reytingi',
+    hudud:(ME.tuman||'Hudud')+' reytingi',viloyat:(ME.viloyat||'Viloyat')+' reytingi'}[reytingDaraja];
+  el.innerHTML='<b>'+esc(sarlavha)+'</b>'
+    +((r.royxat||[]).map((x,i)=>`<div class="reytingqator ${x.meniki?'meniki':''}">
+      <span class="orin">${i+1}</span><span style="flex:1"><b>${esc(x.name)}</b>
+      <br><span class="sub">${x.maktab||'?'} -maktab · ${x.sinf||'?'}-${esc(x.harf||'')}</span></span>
+      <span class="coin">${x.coins}</span></div>`).join('')||'<p class="sub">Hali hech kim yo\'q</p>')
+    +`<p class="sub" style="margin-top:10px">Sizning o'rningiz: <b>${r.orin||'-'}</b></p>`;
 }
 """
 MINIAPP_HTML = MINIAPP_HTML.replace(
