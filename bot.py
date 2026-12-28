@@ -1442,8 +1442,8 @@ async def api_ai_test(request):
     soni = max(3, min(10, int(data.get("soni", 5) or 5)))
     bugun = c.execute("SELECT COUNT(*) soni FROM ai_test_log WHERE user_id=%s AND sana::date=CURRENT_DATE",
                       (u["id"],)).fetchone()["soni"]
-    if bugun >= 10:
-        return web.json_response({"xato": "Bugungi AI test limiti tugadi (10 ta). Ertaga yana o'ynaymiz 🎮"})
+    if bugun >= 30 and str(u["id"]) not in (os.getenv("ADMIN_IDS","") or os.getenv("ADMIN_ID","")):
+        return web.json_response({"xato": "Bugungi AI test limiti tugadi (30 ta). Ertaga yana o'ynaymiz 🎮"})
     profil_q = c.execute("SELECT sinf FROM users WHERE id=%s", (u["id"],)).fetchone() or {}
     sinf = profil_q.get("sinf") or 11
     prompt = (f"Sen {sinf}-sinf o'quvchisi uchun {fan} fanidan '{mavzu}' mavzusida test tuzasan.\n"
@@ -2828,8 +2828,8 @@ async def api_ai_test(request):
     soni = max(1, min(20, int(data.get("soni", 5) or 5)))
     bugun = c.execute("SELECT COUNT(*) soni FROM ai_test_log WHERE user_id=%s AND sana::date=CURRENT_DATE",
                       (u["id"],)).fetchone()["soni"]
-    if bugun >= 10:
-        return web.json_response({"xato": "Bugungi AI test limiti tugadi (10 ta). Ertaga yana o'ynaymiz 🎮"})
+    if bugun >= 30 and str(u["id"]) not in (os.getenv("ADMIN_IDS","") or os.getenv("ADMIN_ID","")):
+        return web.json_response({"xato": "Bugungi AI test limiti tugadi (30 ta). Ertaga yana o'ynaymiz 🎮"})
     sinf = int(data.get("sinf") or 0) or (c.execute("SELECT sinf FROM users WHERE id=%s", (u["id"],)).fetchone() or {}).get("sinf") or 11
     if buyruq:
         prompt = (f"Sen {sinf}-sinf uchun {fan} fanidan test tuzasan.\n"
@@ -3945,7 +3945,7 @@ async function oyinYakun19(){const vaqt=Math.round((Date.now()-oyin19.boshlandi)
    "<button class=btn onclick=oyinlar()>Yana o'ynash</button><button class=\"btn alt\" onclick=bosh()>Bosh sahifa</button>";}
 async function natijalarChiz(){const r=await api("/api/oyin_natija",{});
   if(!r.royxat||!r.royxat.length)return;
-  E.innerHTML+="<h2>Mening natijalarim</h2>"+r.royxat.map(n=>"<button class=chatrow onclick=natijaTahlil19("+n.id+")><b>"+esc(n.fan)+" · "+esc(n.oyin)+"</b> · "+esc(n.daraja)+"<br><span class=sub>"+n.sana+" · "+n.togri+"/"+n.jami+"</span></button>").join("");}
+  E.insertAdjacentHTML("beforeend","<h2>Mening natijalarim</h2>"+r.royxat.map(n=>"<button class=chatrow onclick=natijaTahlil19("+n.id+")><b>"+esc(n.fan)+" · "+esc(n.oyin)+"</b> · "+esc(n.daraja)+"<br><span class=sub>"+n.sana+" · "+n.togri+"/"+n.jami+"</span></button>").join("")); }
 async function natijaTahlil19(id){const r=await api("/api/oyin_natija",{id:id});const n=r.natija;if(!n)return;
   E.innerHTML="<h2>"+esc(n.fan)+" · "+n.togri+"/"+n.jami+"</h2><p class=sub>"+esc(n.oyin)+" · "+esc(n.daraja)+" · "+n.sana+"</p>"+
    (n.tafsilot||[]).map((t,i)=>"<div class=card><b>"+(i+1)+". "+esc(t.savol)+"</b><p class=sub>Sizning javob: "+(t.tanlangan>=0?esc(t.variantlar[t.tanlangan]):"vaqt tugadi")+"<br>To'g'ri javob: "+esc(t.variantlar[t.togri])+(t.izoh?"<br>"+esc(t.izoh):"")+"</p></div>").join("")+
