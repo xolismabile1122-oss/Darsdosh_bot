@@ -75,7 +75,9 @@ def profil_qator(uid):
     return c.execute("SELECT * FROM users WHERE id=%s",(uid,)).fetchone()
 def maktab_toliqmi(u):
     return bool(u and u.get("viloyat") and u.get("tuman") and u.get("maktab"))
-MAKTAB_SHART="us.viloyat=me.viloyat AND lower(us.tuman)=lower(me.tuman) AND us.maktab=me.maktab"
+def _tuman_norm(col):
+    return f"trim(regexp_replace(lower({col}),'(shahri|shahar|tumani|tuman)','','g'))"
+MAKTAB_SHART=f"us.viloyat=me.viloyat AND {_tuman_norm('us.tuman')}={_tuman_norm('me.tuman')} AND us.maktab=me.maktab"
 
 def coin(uid, n):
     c.execute("UPDATE users SET coins=coins+%s WHERE id=%s", (n, uid))
@@ -781,7 +783,7 @@ async def api_reyting(request):
     if not maktab_toliqmi(me): return web.json_response({"royxat":[],"orin":0,"toliq_emas":True})
     shart={"sinf":"us.sinf=me.sinf AND us.harf=me.harf AND "+MAKTAB_SHART,
            "maktab":MAKTAB_SHART,
-           "hudud":"us.viloyat=me.viloyat AND lower(us.tuman)=lower(me.tuman)",
+           "hudud":f"us.viloyat=me.viloyat AND {_tuman_norm('us.tuman')}={_tuman_norm('me.tuman')}",
            "viloyat":"us.viloyat=me.viloyat"}.get(daraja,MAKTAB_SHART)
     rows=c.execute(f"""SELECT us.name,us.coins,us.sinf,us.harf,us.maktab,us.id FROM users us
         JOIN users me ON me.id=%s WHERE {shart} AND us.role='oquvchi'
@@ -1543,6 +1545,52 @@ async function reyting(){
       <br><span class="sub">${x.maktab||'?'} -maktab · ${x.sinf||'?'}-${esc(x.harf||'')}</span></span>
       <span class="coin">${x.coins}</span></div>`).join('')||'<p class="sub">Hali hech kim yo\'q</p>')
     +`<p class="sub" style="margin-top:10px">Sizning o'rningiz: <b>${r.orin||'-'}</b></p>`;
+}
+
+// --- Tuman ro'yxatdan tanlanadi ---
+const TUMANLAR={
+"Toshkent shahri":["Bektemir","Mirzo Ulug'bek","Mirobod","Olmazor","Sergeli","Shayxontohur","Uchtepa","Chilonzor","Yunusobod","Yakkasaroy","Yangihayot","Yashnobod"],
+"Toshkent viloyati":["Angren shahri","Bekobod shahri","Nurafshon shahri","Olmaliq shahri","Ohangaron shahri","Chirchiq shahri","Yangiyo'l shahri","Bekobod tumani","Bo'ka","Bo'stonliq","Zangiota","Ohangaron tumani","Oqqo'rg'on","Parkent","Piskent","Quyi Chirchiq","O'rta Chirchiq","Chinoz","Yangiyo'l tumani","Yuqori Chirchiq","Qibray","Toshkent tumani"],
+"Andijon":["Andijon shahri","Xonobod shahri","Andijon tumani","Asaka","Baliqchi","Bo'ston","Buloqboshi","Izboskan","Jalaquduq","Marhamat","Oltinko'l","Paxtaobod","Qo'rg'ontepa","Shahrixon","Ulug'nor","Xo'jaobod"],
+"Buxoro":["Buxoro shahri","Kogon shahri","Buxoro tumani","Vobkent","G'ijduvon","Jondor","Kogon tumani","Olot","Peshku","Romitan","Shofirkon","Qorako'l","Qorovulbozor"],
+"Farg'ona":["Farg'ona shahri","Marg'ilon shahri","Quvasoy shahri","Qo'qon shahri","Beshariq","Bog'dod","Buvayda","Dang'ara","Yozyovon","Oltiariq","Quva","Rishton","So'x","Toshloq","Uchko'prik","O'zbekiston","Furqat","Qo'shtepa"],
+"Jizzax":["Jizzax shahri","Arnasoy","Baxmal","G'allaorol","Do'stlik","Zarbdor","Zafarobod","Mirzacho'l","Paxtakor","Yangiobod","Forish","Sharof Rashidov","Zomin"],
+"Xorazm":["Urganch shahri","Xiva shahri","Bog'ot","Gurlan","Qo'shko'pir","Shovot","Xiva tumani","Xonqa","Hazorasp","Yangiariq","Yangibozor","Tuproqqal'a","Urganch tumani"],
+"Namangan":["Namangan shahri","Kosonsoy","Mingbuloq","Namangan tumani","Norin","Pop","To'raqo'rg'on","Uychi","Uchqo'rg'on","Chortoq","Chust","Yangiqo'rg'on","Davlatobod","Yangi Namangan"],
+"Navoiy":["Navoiy shahri","Zarafshon shahri","G'ozg'on shahri","Karmana","Konimex","Navbahor","Nurota","Tomdi","Uchquduq","Xatirchi","Qiziltepa"],
+"Qashqadaryo":["Qarshi shahri","Shahrisabz shahri","G'uzor","Dehqonobod","Qamashi","Qarshi tumani","Kasbi","Kitob","Koson","Ko'kdala","Mirishkor","Muborak","Nishon","Chiroqchi","Shahrisabz tumani","Yakkabog'"],
+"Qoraqalpog'iston":["Nukus shahri","Amudaryo","Beruniy","Bo'zatov","Kegeyli","Qonliko'l","Qorao'zak","Qo'ng'irot","Mo'ynoq","Nukus tumani","Taxiatosh","Taxtako'pir","To'rtko'l","Xo'jayli","Chimboy","Sho'manoy","Ellikqal'a"],
+"Samarqand":["Samarqand shahri","Kattaqo'rg'on shahri","Bulung'ur","Jomboy","Ishtixon","Kattaqo'rg'on tumani","Narpay","Nurobod","Oqdaryo","Payariq","Pastdarg'om","Paxtachi","Samarqand tumani","Toyloq","Urgut","Qo'shrabot"],
+"Sirdaryo":["Guliston shahri","Shirin shahri","Yangiyer shahri","Boyovut","Guliston tumani","Mirzaobod","Oqoltin","Sayxunobod","Sardoba","Sirdaryo tumani","Xovos"],
+"Surxondaryo":["Termiz shahri","Angor","Bandixon","Boysun","Denov","Jarqo'rg'on","Qiziriq","Qumqo'rg'on","Muzrabot","Oltinsoy","Sariosiyo","Termiz tumani","Uzun","Sherobod","Sho'rchi"]
+};
+async function boshlanish(){
+  const m=await api('/api/me',{});
+  if(m)ME={...ME,...m};
+  const tumanlar=TUMANLAR[ME.viloyat]||[];
+  if(m&&m.sinf&&m.maktab&&tumanlar.includes(m.tuman))bosh();else salom();
+}
+function salom(){
+  document.getElementById('nav').classList.add('hide');
+  tanlov={role:ME.role||'oquvchi',sinf:ME.sinf||9,harf:ME.harf||'A',viloyat:ME.viloyat||VILOYATLAR[0]};
+  E.innerHTML=`<h1>DARSDOSH</h1><p class="sub">Assalomu alaykum! Bir marta ma'lumotingizni kiriting,
+  shunda savollar, kitoblar va reyting faqat maktabingizdagilarga ko'rinadi.</p>
+  <div class="card"><b>Ism familiya</b>
+  <input id="rism" placeholder="Masalan: Isomiddinov Qudratillo" value="${esc(ME.name&&ME.maktab?ME.name:'')}">
+  <b>Kimligingiz</b><div class="row" id="rol"></div></div>
+  <div class="card"><b>Viloyat</b>
+  <select id="rviloyat" onchange="tumanYangila()">${VILOYATLAR.map(v=>`<option ${v==tanlov.viloyat?'selected':''}>${v}</option>`).join('')}</select>
+  <b>Tuman / shahar</b><select id="rtuman"></select>
+  <b>Maktab raqami</b><input id="rmaktab" type="number" inputmode="numeric" placeholder="Masalan: 12" value="${ME.maktab||''}"></div>
+  <div class="card"><b>Sinf</b><div class="row" id="sinf"></div>
+  <b style="display:block;margin-top:14px">Sinf harfi</b><div class="row" id="harf"></div></div>
+  <button class="btn" onclick="boshlash()">Boshlash</button>`;
+  chiz(); tumanYangila();
+}
+function tumanYangila(){
+  const v=document.getElementById('rviloyat').value;
+  const el=document.getElementById('rtuman');
+  el.innerHTML=(TUMANLAR[v]||[]).map(t=>`<option ${t==ME.tuman?'selected':''}>${t}</option>`).join('');
 }
 """
 MINIAPP_HTML = MINIAPP_HTML.replace(
