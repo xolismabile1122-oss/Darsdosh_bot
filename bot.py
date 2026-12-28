@@ -407,6 +407,93 @@ async def api_ai_history(request):
     rows=c.execute("SELECT role,text FROM ai_messages WHERE user_id=%s AND chat_id=%s ORDER BY id DESC LIMIT 50",(u["id"],chat_id)).fetchall()
     return web.json_response({"xabarlar":list(reversed(rows)),"chat_id":chat_id})
 
+def ai_kontekst(uid):
+    """AI ga aniq platforma ma'lumoti: taxmin qilmasligi uchun."""
+    me=profil_qator(uid)
+    if not me:
+        return "Foydalanuvchi hali ro'yxatdan o'tmagan."
+    qatorlar=[]
+    rol="o'qituvchi" if me.get("role")=="oqituvchi" else "o'quvchi"
+    qatorlar.append(f"Foydalanuvchi: {me.get('name')}, {rol}"
+        + (f", {me.get('fan')} fani" if me.get("fan") else "")
+        + f", {me.get('viloyat')}, {me.get('tuman')}, {me.get('maktab')}-maktab, "
+          f"{me.get('sinf')}-{me.get('harf')} sinf, koini: {me.get('coins') or 0}")
+    if not maktab_toliqmi(me):
+        qatorlar.append("Maktab ma'lumoti to'liq emas, sinf haqida aniq ma'lumot yo'q.")
+        return "\n".join(qatorlar)
+    # o'z sinfi
+    sinfdoshlar=c.execute(f"""SELECT us.name,us.coins FROM users us JOIN users me ON me.id=%s
+        WHERE {MAKTAB_SHART} AND us.role='oquvchi' AND us.sinf=%s AND us.harf=%s
+        ORDER BY us.coins DESC""",(uid,me["sinf"],me["harf"])).fetchall()
+    qatorlar.append(f"UNING O'Z SINFI {me['sinf']}-{me['harf']}: jami {len(sinfdoshlar)} o'quvchi "
+        f"ro'yxatdan o'tgan. Ismlari: " + ", ".join(s["name"] or "?" for s in sinfdoshlar))
+    # maktabdagi sinflar
+    sinflar=c.execute(f"""SELECT us.sinf,us.harf,COUNT(*) soni FROM users us JOIN users me ON me.id=%s
+        WHERE {MAKTAB_SHART} AND us.role='oquvchi' GROUP BY us.sinf,us.harf ORDER BY us.sinf,us.harf""",
+        (uid,)).fetchall()
+    qatorlar.append(f"{me['maktab']}-maktabda ro'yxatdan o'tgan sinflar: "
+        + ", ".join(f"{s['sinf']}-{s['harf']}: {s['soni']} o'quvchi" for s in sinflar)
+        + f". Maktab bo'yicha jami {sum(s['soni'] for s in sinflar)} o'quvchi.")
+    # o'qituvchilar
+    oqituvchilar=c.execute(f"""SELECT us.name,us.fan FROM users us JOIN users me ON me.id=%s
+        WHERE {MAKTAB_SHART} AND us.role='oqituvchi' AND us.tasdiq""",(uid,)).fetchall()
+    qatorlar.append("Maktabdagi tasdiqlangan o'qituvchilar: "
+        + (", ".join(f"{o['name']} ({o['fan'] or 'fan belgilanmagan'})" for o in oqituvchilar) or "hali yo'q"))
+    # reyting o'rinlari
+    for nom,shart,params in [
+        ("sinfda","us.sinf=%s AND us.harf=%s",(me["sinf"],me["harf"])),
+        ("maktabda","TRUE",())]:
+        orin=c.execute(f"""SELECT COUNT(*)+1 soni FROM users us JOIN users me ON me.id=%s
+            WHERE {MAKTAB_SHART} AND us.role='oquvchi' AND {shart} AND us.coins>%s""",
+            (uid,)+params+(me.get("coins") or 0,)).fetchone()["soni"]
+        qatorlar.append(f"Reytingda {nom} {orin}-o'rinda")
+    # natijalar
+    natija=c.execute("""SELECT COUNT(*) testlar,ROUND(100.0*SUM(togri)/NULLIF(SUM(jami),0)) foiz
+        FROM results WHERE user_id=%s""",(uid,)).fetchone()
+    if natija and natija["testlar"]:
+        qatorlar.append(f"Testlari: {natija['testlar']} ta, o'rtacha {int(natija['foiz'] or 0)}%")
+    kuchsiz=c.execute("""SELECT fan,mavzu,ROUND(100.0*SUM(togri)/NULLIF(SUM(jami),0)) foiz
+        FROM results WHERE user_id=%s GROUP BY fan,mavzu ORDER BY foiz ASC LIMIT 3""",(uid,)).fetchall()
+    if kuchsiz:
+        qatorlar.append("Kuchsiz mavzulari: "
+            + ", ".join(f"{k['fan']} {k['mavzu']} ({int(k['foiz'] or 0)}%)" for k in kuchsiz))
+    # ochiq savollar
+    savollar=c.execute(f"""SELECT q.fan,q.text FROM questions q JOIN users us ON us.id=q.user_id
+        JOIN users me ON me.id=%s WHERE {MAKTAB_SHART} AND q.status='ochiq'
+        ORDER BY q.id DESC LIMIT 5""",(uid,)).fetchall()
+    qatorlar.append("Maktabdagi ochiq savollar: "
+        + ("; ".join(f"[{s['fan']}] {s['text']}" for s in savollar) or "yo'q"))
+    # kitoblar
+    kitoblar=c.execute(f"""SELECT b.title,b.author,b.status FROM books b
+        JOIN users us ON us.id=b.user_id JOIN users me ON me.id=%s
+        WHERE {MAKTAB_SHART} ORDER BY b.id DESC LIMIT 15""",(uid,)).fetchall()
+    qatorlar.append("Maktabdagi kitoblar: "
+        + ("; ".join(f"{k['title']} ({k['author']}) - {k['status']}" for k in kitoblar) or "yo'q"))
+    # e'lonlar
+    elonlar=c.execute("""SELECT matn FROM announcements WHERE viloyat=%s AND lower(tuman)=lower(%s)
+        AND maktab=%s AND sinf=%s AND harf=%s ORDER BY id DESC LIMIT 3""",
+        (me["viloyat"],me["tuman"],me["maktab"],me["sinf"],me["harf"])).fetchall()
+    if elonlar:
+        qatorlar.append("Sinfga e'lonlar: " + " | ".join(e["matn"] for e in elonlar))
+    # jonli o'yin
+    oyin=c.execute("""SELECT fan,mavzu,holat FROM games WHERE viloyat=%s AND lower(tuman)=lower(%s)
+        AND maktab=%s AND sinf=%s AND harf=%s AND holat!='tugadi' ORDER BY id DESC LIMIT 1""",
+        (me["viloyat"],me["tuman"],me["maktab"],me["sinf"],me["harf"])).fetchone()
+    qatorlar.append("Jonli o'yin: " + (f"{oyin['fan']} {oyin['mavzu']}, holati {oyin['holat']}"
+                                        if oyin else "hozir yo'q"))
+    qatorlar.append(
+        "Platforma bo'limlari: Bosh sahifa, Fanlar (ichida Kutubxona: kitob almashish), "
+        "Savollar (savol-javob, foydali javobga koin), Chat (sinf chati, jonli o'yin, e'lonlar), "
+        "Reyting (sinf, maktab, tuman, viloyat), Profil. O'qituvchida Panel, O'yin, E'lon bo'limlari bor. "
+        "Sinf chatida 10 soniyada bitta xabar yoziladi, o'qituvchi chatga kira olmaydi, koin berilmaydi. "
+        "Jonli o'yinda to'g'ri javob 100 ball, keyingi savolga o'qituvchi o'tkazadi.")
+    qatorlar.append(
+        "MUHIM QOIDA: platforma, sinf, maktab, reyting, koin, kitob, o'qituvchi haqida so'rasa "
+        "faqat yuqoridagi aniq ma'lumotdan javob ber. Sinflarni adashtirma: uning sinfi alohida yozilgan. "
+        "Ma'lumotda yo'q narsani o'zingdan to'qima, 'bu haqda ma'lumotim yo'q' deb ayt.")
+    return "\n".join(qatorlar)
+
+
 async def api_ai(request):
     import aiohttp as _aio
     data=await request.json(); u=tg_user(data.get("initData",""))
@@ -450,7 +537,7 @@ async def api_ai(request):
            "Qoidalar: O'zbek tilida, sodda va do'stona javob ber. Koin, kitob, reyting haqida so'rasa yuqoridagi "
            "aniq ma'lumotdan javob ber, o'zingdan to'qima. Kitoblarni so'rasa mavjud/band ekanini aytib ro'yxat qil. "
            "Oldingi suhbatni eslab, unga bog'lab gapir. Uy vazifasini tayyor yechib berma: qadam-baqadam tushuntir. "
-           "Javob qisqa va aniq bo'lsin.")
+           "Javob qisqa va aniq bo'lsin.\n\nANIQLIK MA'LUMOTI:\n" + ai_kontekst(u["id"]))
     if data.get("mavzu_id"):
         mt=c.execute("SELECT nom,matn FROM topics WHERE id=%s",(int(data["mavzu_id"]),)).fetchone()
         if mt: tizim+=f"\nO'quvchi hozir '{mt['nom']}' mavzusini tushunmayapti. Darslik matni:\n{mt['matn'][:6000]}\nShu matn asosida, juda sodda qilib, misol bilan tushuntir."
@@ -1003,6 +1090,7 @@ async def ai_bot_javob(uid, ism, matn, chat_id):
               f"{profil_q.get('sinf','?')}-sinf, koini: {profil_q.get('coins',0)}.\n"
               "O'zbek tilida, sodda va do'stona javob ber. Uy vazifasini tayyor yechib berma: "
               "qadam-baqadam tushuntir. Javob qisqa va aniq bo'lsin.\n"
+              + "\nANIQLIK MA'LUMOTI:\n" + ai_kontekst(uid) + "\n"
               + (f"\nOldingi suhbat:\n{suhbat}\n" if suhbat else "")
               + f"\nO'quvchi yozdi: {matn}")
     javob = await gemini_sora(prompt)
