@@ -66,8 +66,7 @@ def menu():
     return ReplyKeyboardMarkup(keyboard=[
         [KeyboardButton(text="🏠 Bosh sahifa"), KeyboardButton(text="📖 Kitoblar"), KeyboardButton(text="🎁 Sovg'a")],
         [KeyboardButton(text="💬 Chat"), KeyboardButton(text="🤖 AI yordamchi"), KeyboardButton(text="👤 Profilim")],
-        [KeyboardButton(text="📚 Fanlar"), KeyboardButton(text="🎯 Test / Quiz"), KeyboardButton(text="🪙 Reyting")],
-        [KeyboardButton(text="🤝 Savol-javob"), KeyboardButton(text="❌ Amalni bekor qilish")]], resize_keyboard=True)
+        [KeyboardButton(text="🪙 Reyting"), KeyboardButton(text="❌ Amalni bekor qilish")]], resize_keyboard=True)
 
 def ilova_tugma(matn="🚀 Ilovani ochish"):
     from aiogram.types import WebAppInfo
@@ -4140,7 +4139,8 @@ V21_JS = r"""
 """
 MINIAPP_HTML = MINIAPP_HTML.replace("boshlanish();\n</script>", V21_JS + "\nboshlanish();\n</script>")
 
-# ===== V22: O'rta daraja tuzatishi + fan rasmlari + bo'lim fonlari + dizayn =====
+
+# ===== V22: O'rta daraja + fan rasmlari + bo'lim fonlari + kasr + dizayn =====
 V22_JS = r"""
 (function(){
  const st=document.createElement("style");
@@ -4149,20 +4149,25 @@ V22_JS = r"""
   ".card{background:rgba(255,255,255,.92)!important;border-radius:18px!important;box-shadow:0 4px 18px rgba(30,30,80,.10);backdrop-filter:blur(4px)}"+
   ".tile{min-height:86px;border-radius:18px!important;box-shadow:0 6px 16px rgba(30,30,80,.18);font-size:17px}"+
   ".tile:active{transform:scale(.97)}"+
-  "h2{letter-spacing:.2px}"+
   "#nav{background:rgba(255,255,255,.92)!important;backdrop-filter:blur(8px);box-shadow:0 -4px 18px rgba(30,30,80,.10)}"+
-  ".btn{border-radius:14px!important}";
+  ".btn{border-radius:14px!important}"+
+  ".kasr{display:inline-flex;flex-direction:column;text-align:center;vertical-align:middle;margin:0 .18em;line-height:1.25}"+
+  ".kasr .sur{border-bottom:2px solid currentColor;padding:0 .4em}"+
+  ".kasr .max{padding:0 .4em}";
  document.head.appendChild(st);
+ // Kasr kitobdagidek: (x²-4)/(x+2) va 3/4 ustma-ust chiqadi
+ const eskiEsc22=esc;
+ esc=function(x){let t=eskiEsc22(String(x==null?"":x));
+  t=t.replace(/\(([^()]{1,40})\)\s*\/\s*\(([^()]{1,40})\)/g,
+   "<span class=kasr><span class=sur>$1</span><span class=max>$2</span></span>");
+  t=t.replace(/(^|[\s=:(])(-?\d+)\/(\d+)(?=$|[\s.,;:!?)=])/g,
+   "$1<span class=kasr><span class=sur>$2</span><span class=max>$3</span></span>");
+  return t;};
  const U=function(id){return "https://images.unsplash.com/"+id+"?w=900&q=60&auto=format&fit=crop";};
- const FON22={
-  bosh:U("photo-1503676260728-1c00da094a0b"),
-  kitoblar:U("photo-1507842217343-583bb7270b66"),
-  sovga:U("photo-1549465220-1a8b9238cd48"),
-  chat:U("photo-1522202176988-66273c2fd55f"),
-  ai:U("photo-1677442136019-21780ecad995"),
-  profil:U("photo-1434030216411-0b793f4b4173"),
-  reyting:U("photo-1461896836934-ffe607ba8211"),
-  oyin:U("photo-1511512578047-dfb367046420"),
+ const FON22={bosh:U("photo-1503676260728-1c00da094a0b"),kitoblar:U("photo-1507842217343-583bb7270b66"),
+  sovga:U("photo-1549465220-1a8b9238cd48"),chat:U("photo-1522202176988-66273c2fd55f"),
+  ai:U("photo-1677442136019-21780ecad995"),profil:U("photo-1434030216411-0b793f4b4173"),
+  reyting:U("photo-1461896836934-ffe607ba8211"),oyin:U("photo-1511512578047-dfb367046420"),
   rejim:U("photo-1456513080510-7bf3a84b82f8")};
  window.fon22=function(k){const r=FON22[k];if(!r)return;
   document.body.style.background="linear-gradient(rgba(244,246,255,.86),rgba(244,246,255,.93)),url('"+r+"') center/cover fixed";};
@@ -4171,32 +4176,23 @@ V22_JS = r"""
  orash22("bosh","bosh");orash22("kitoblar","kitoblar");orash22("sovgaEkran","sovga");
  orash22("chatMenyu","chat");orash22("sinfChat","chat");orash22("aiMenyu","ai");
  orash22("aiChat","ai");orash22("profil","profil");orash22("reyting","reyting");
- // --- Fan tugmalari: fonida rasm ---
  const FAN_RASM22={
-  "Matematika":U("photo-1509228468518-180dd4864904"),
-  "Ona tili":U("photo-1455390582262-044cdead277a"),
-  "Adabiyot":U("photo-1512820790803-83ca734da794"),
-  "Ingliz tili":U("photo-1513635269975-59663e0ac1ad"),
-  "Rus tili":U("photo-1513326738677-b964603b136d"),
-  "Tarix":U("photo-1564769625392-651b2c75f7e9"),
-  "Geografiya":U("photo-1524661136-423995f22d0b"),
-  "Biologiya":U("photo-1501004318641-b39e6451bec6"),
-  "Fizika":U("photo-1507413245164-6160d8298b31"),
-  "Kimyo":U("photo-1532187863486-abf9dbad1b69"),
+  "Matematika":U("photo-1509228468518-180dd4864904"),"Ona tili":U("photo-1455390582262-044cdead277a"),
+  "Adabiyot":U("photo-1512820790803-83ca734da794"),"Ingliz tili":U("photo-1513635269975-59663e0ac1ad"),
+  "Rus tili":U("photo-1513326738677-b964603b136d"),"Tarix":U("photo-1552832230-c0197dd311b5"),
+  "Geografiya":U("photo-1451187580459-43490279c0fa"),"Biologiya":U("photo-1501004318641-b39e6451bec6"),
+  "Fizika":U("photo-1507413245164-6160d8298b31"),"Kimyo":U("photo-1532187863486-abf9dbad1b69"),
   "Informatika":U("photo-1461749280684-dccba630e2f6")};
  window.fanTile22=function(f,fn){const r=FAN_RASM22[f];
   const fon=r?" style=\"background-image:linear-gradient(rgba(10,10,40,.42),rgba(10,10,40,.58)),url('"+r+"');background-size:cover;background-position:center;color:#fff;text-shadow:0 1px 5px rgba(0,0,0,.8)\"":"";
   return "<button class=tile"+fon+" onclick=\""+fn+"('"+f+"')\"><b>"+f+"</b></button>";};
  rejimBoshla=function(r){fon22("rejim");rejim19=r;fan19=null;
   E.innerHTML="<h2>"+REJIM19[r]+"</h2><p class=sub>Fan tanlang</p><div class=grid>"+
-   FANLAR19.map(function(f){return fanTile22(f,"fanTanla19");}).join("")+"</div>";
-  window.scrollTo(0,0);};
+   FANLAR19.map(function(f){return fanTile22(f,"fanTanla19");}).join("")+"</div>";window.scrollTo(0,0);};
  oyinlar=function(){fon22("oyin");
   oyin19={fan:null,oyin:null,daraja:null,savollar:[],i:0,togri:0,boshlandi:0,taymer:null,tafsilot:[]};
   E.innerHTML="<h2>O'yinlar</h2><p class=sub>Fan tanlang</p><div class=grid>"+
-   FANLAR19.map(function(f){return fanTile22(f,"oyinFan19");}).join("")+"</div>";
-  window.scrollTo(0,0);};
- // --- O'rta daraja: tutuq belgisi tugmani buzmasligi uchun raqam bilan ---
+   FANLAR19.map(function(f){return fanTile22(f,"oyinFan19");}).join("")+"</div>";window.scrollTo(0,0);};
  const DARAJA22=[["Oson","Hamma biladigan savollar"],["O'rta","Darslik darajasidagi savollar"],["Qiyin","O'ylantiradigan savollar"]];
  oyinTur19=function(t){oyin19.oyin=t;
   E.innerHTML="<h2>Daraja tanlang</h2>"+DARAJA22.map(function(d,i){
