@@ -11,6 +11,56 @@ from aiogram.fsm.state import State, StatesGroup
 TOKEN = os.getenv("BOT_TOKEN", "BU_YERGA_TOKEN_YOZING")
 bot = Bot(TOKEN)
 dp = Dispatcher()
+
+# ===== Majburiy obuna: @darsdosh_uzb =====
+import time as _time
+from aiogram import BaseMiddleware
+KANAL = "@darsdosh_uzb"
+_obuna_kesh = {}
+async def obunachimi(uid):
+    if _obuna_kesh.get(uid, 0) > _time.time():
+        return True
+    try:
+        a = await bot.get_chat_member(KANAL, uid)
+        ok = a.status in ("member", "administrator", "creator")
+    except Exception:
+        ok = False
+    if ok:
+        _obuna_kesh[uid] = _time.time() + 600
+    return ok
+def obuna_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📢 Kanalga obuna bo'lish", url="https://t.me/darsdosh_uzb")],
+        [InlineKeyboardButton(text="✅ Obuna bo'ldim, tekshirish", callback_data="obuna_tekshir")]])
+OBUNA_MATN = ("Botdan foydalanish uchun avval kanalimizga obuna bo'ling 👇\n\n"
+              "Obuna bo'lgach «Tekshirish» tugmasini bosing.")
+class ObunaMiddleware(BaseMiddleware):
+    async def __call__(self, handler, event, data):
+        user = getattr(event, "from_user", None)
+        if user is None or adminmi(user.id):
+            return await handler(event, data)
+        if isinstance(event, CallbackQuery) and event.data == "obuna_tekshir":
+            return await handler(event, data)
+        if await obunachimi(user.id):
+            return await handler(event, data)
+        if isinstance(event, CallbackQuery):
+            await event.answer("Avval kanalga obuna bo'ling", show_alert=True)
+            await event.message.answer(OBUNA_MATN, reply_markup=obuna_kb())
+        else:
+            await event.answer(OBUNA_MATN, reply_markup=obuna_kb())
+        return None
+dp.message.outer_middleware(ObunaMiddleware())
+dp.callback_query.outer_middleware(ObunaMiddleware())
+@dp.callback_query(F.data == "obuna_tekshir")
+async def obuna_tekshir(cb: CallbackQuery):
+    _obuna_kesh.pop(cb.from_user.id, None)
+    if await obunachimi(cb.from_user.id):
+        await cb.answer("Rahmat! ✅")
+        await cb.message.answer("Obuna tasdiqlandi ✅ Endi botdan foydalanishingiz mumkin.",
+                                reply_markup=menu())
+    else:
+        await cb.answer("Hali obuna bo'lmabsiz, avval kanalga kiring", show_alert=True)
+
 class Baza:
     """Ulanish uzilsa (Neon uxlab qolsa) o'zi qayta ulanadi."""
     def __init__(self):
@@ -4155,7 +4205,6 @@ V22_JS = r"""
   ".kasr .sur{border-bottom:2px solid currentColor;padding:0 .4em}"+
   ".kasr .max{padding:0 .4em}";
  document.head.appendChild(st);
- // Kasr kitobdagidek: (x²-4)/(x+2) va 3/4 ustma-ust chiqadi
  const eskiEsc22=esc;
  esc=function(x){let t=eskiEsc22(String(x==null?"":x));
   t=t.replace(/\(([^()]{1,40})\)\s*\/\s*\(([^()]{1,40})\)/g,
