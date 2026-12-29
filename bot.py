@@ -62,11 +62,17 @@ class Holat(StatesGroup):
     sinf = State(); savol_fan = State(); savol = State(); javob = State(); kitob_nomi = State(); kitob_muallif = State()
 
 def menu():
+    # Ilovadagi pastki menyu bilan bir xil tartib: Bosh, Kitoblar, Sovg'a, Chat, AI, Profil
     return ReplyKeyboardMarkup(keyboard=[
-        [KeyboardButton(text="📚 Tayanch mavzular"), KeyboardButton(text="🤝 Darsdosh (savol-javob)")],
-        [KeyboardButton(text="🤖 AI yordamchi"), KeyboardButton(text="🎯 Test / Quiz")],
-        [KeyboardButton(text="📖 Kitoblar katalogi"), KeyboardButton(text="🪙 Mening koinlarim va reyting")],
-        [KeyboardButton(text="👤 Profilim"), KeyboardButton(text="❌ Amalni bekor qilish")]], resize_keyboard=True)
+        [KeyboardButton(text="🏠 Bosh sahifa"), KeyboardButton(text="📖 Kitoblar"), KeyboardButton(text="🎁 Sovg'a")],
+        [KeyboardButton(text="💬 Chat"), KeyboardButton(text="🤖 AI yordamchi"), KeyboardButton(text="👤 Profilim")],
+        [KeyboardButton(text="📚 Fanlar"), KeyboardButton(text="🎯 Test / Quiz"), KeyboardButton(text="🪙 Reyting")],
+        [KeyboardButton(text="🤝 Savol-javob"), KeyboardButton(text="❌ Amalni bekor qilish")]], resize_keyboard=True)
+
+def ilova_tugma(matn="🚀 Ilovani ochish"):
+    from aiogram.types import WebAppInfo
+    base = os.getenv("RENDER_EXTERNAL_URL", "")
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=matn, web_app=WebAppInfo(url=base + "/app"))]])
 
 def fanlar_kb(prefix):
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=f, callback_data=f"{prefix}:{f}")] for f in FANLAR])
@@ -104,7 +110,7 @@ async def sinf_tanla(cb: CallbackQuery):
     await cb.message.answer(f"{sinf}-sinf tanlandi ✅ Endi menyudan tanlang:", reply_markup=menu()); await cb.answer()
 
 # --- Tayanch mavzular ---
-@dp.message(F.text == "📚 Tayanch mavzular")
+@dp.message(F.text.in_({"📚 Tayanch mavzular","📚 Fanlar"}))
 async def tayanch(m: Message):
     await m.answer("Qaysi fandan tayanch mavzu kerak? Har mavzu 3-5 daqiqada o'qiladi.", reply_markup=fanlar_kb("fan"))
 
@@ -119,7 +125,7 @@ async def mavzu(cb: CallbackQuery):
     await cb.message.answer(mavzu_matni(cb.data.split(":",1)[1])); await cb.answer()
 
 # --- Darsdosh savol-javob ---
-@dp.message(F.text == "🤝 Darsdosh (savol-javob)")
+@dp.message(F.text.in_({"🤝 Darsdosh (savol-javob)","🤝 Savol-javob"}))
 async def darsdosh(m: Message):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="❓ Savol berish", callback_data="savol_ber")],
@@ -175,7 +181,7 @@ async def javob_saqlash(m: Message, state: FSMContext):
     await m.answer("Rahmat! Savol egasi foydali deb belgilasa, rahmat olasiz", reply_markup=menu())
 
 # --- Kitoblar katalogi ---
-@dp.message(F.text == "📖 Kitoblar katalogi")
+@dp.message(F.text.in_({"📖 Kitoblar katalogi","📖 Kitoblar"}))
 async def kitoblar(m: Message):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📚 Kitoblarni ko'rish", callback_data="kitob_royxat")],
@@ -240,13 +246,16 @@ async def kitob_saqlash(m: Message, state: FSMContext):
     await m.answer("Kitob yuborildi 📚 Kutubxonachi tasdiqlagach katalogda chiqadi. Kimdir olib o\'qisa, 10 coin olasiz.", reply_markup=menu())
 
 # --- Koin va reyting ---
-@dp.message(F.text == "🪙 Mening koinlarim va reyting")
+@dp.message(F.text.in_({"🪙 Mening koinlarim va reyting","🪙 Reyting"}))
 async def koinlar(m: Message):
     u = c.execute("SELECT * FROM users WHERE id=%s", (m.from_user.id,)).fetchone()
     top = c.execute(f"""SELECT us.name,us.sinf,us.harf,us.coins FROM users us JOIN users me ON me.id=%s
         WHERE {MAKTAB_SHART} AND us.role='oquvchi' ORDER BY us.coins DESC LIMIT 10""",(m.from_user.id,)).fetchall() if maktab_toliqmi(u) else []
     txt = f"🪙 Sizning koinlaringiz: {u['coins'] if u else 0}\n\n🏆 Maktabingiz reytingi:\n" if maktab_toliqmi(u) else "🪙 Koinlaringiz: "+str(u['coins'] if u else 0)+"\n\nReyting uchun ilovada maktabingizni kiriting: /start"
     txt += "\n".join(f"{i+1}. {t['name']} ({t['sinf']}-sinf) — {t['coins']} koin" for i,t in enumerate(top)) or "Hali hech kim yo'q"
+    umumiy = c.execute("SELECT name,sinf,harf,maktab,coins FROM users WHERE role='oquvchi' ORDER BY coins DESC, name LIMIT 20").fetchall()
+    txt += "\n\n🌍 Umumiy reyting (barcha o'quvchilar):\n" + "\n".join(
+        f"{i+1}. {t['name']} ({t['maktab'] or '?'}-maktab, {t['sinf'] or '?'}-{t['harf'] or ''}) — {t['coins']} koin" for i,t in enumerate(umumiy))
     txt += "\n\nOy yakunida eng faol o'quvchilar kitob va sovg'alar oladi 🎁"
     await m.answer(txt)
 
@@ -871,8 +880,9 @@ async def api_reyting(request):
     data=await request.json(); u=tg_user(data.get("initData",""))
     if not u: return web.json_response({"royxat":[],"orin":0})
     me=profil_qator(u["id"]); daraja=data.get("daraja","maktab")
-    if not maktab_toliqmi(me): return web.json_response({"royxat":[],"orin":0,"toliq_emas":True})
-    shart={"sinf":"us.sinf=me.sinf AND us.harf=me.harf AND "+MAKTAB_SHART,
+    if daraja!="umumiy" and not maktab_toliqmi(me): return web.json_response({"royxat":[],"orin":0,"toliq_emas":True})
+    shart={"umumiy":"TRUE",
+           "sinf":"us.sinf=me.sinf AND us.harf=me.harf AND "+MAKTAB_SHART,
            "maktab":MAKTAB_SHART,
            "hudud":f"us.viloyat=me.viloyat AND {_tuman_norm('us.tuman')}={_tuman_norm('me.tuman')}",
            "viloyat":"us.viloyat=me.viloyat"}.get(daraja,MAKTAB_SHART)
@@ -960,6 +970,8 @@ BUYRUQLAR = [
     BotCommand(command="natijalar", description="Test natijalarim"),
     BotCommand(command="reyting", description="Koinlar va reyting"),
     BotCommand(command="profil", description="Profilim"),
+    BotCommand(command="sovga", description="Sovg'alar va eng faollar"),
+    BotCommand(command="chat", description="Sinf chati (ilovada)"),
     BotCommand(command="bekor", description="Amalni bekor qilish, menyuga qaytish"),
 ]
 
@@ -968,13 +980,40 @@ class AiHolat(StatesGroup):
 class QidirHolat(StatesGroup):
     matn = State()
 
-MENU_MATNLAR = {"📚 Tayanch mavzular","🤝 Darsdosh (savol-javob)","📖 Kitoblar katalogi",
-                "🪙 Mening koinlarim va reyting","👤 Profilim","🤖 AI yordamchi","🎯 Test / Quiz","❌ Amalni bekor qilish"}
+MENU_MATNLAR = {"📚 Tayanch mavzular","📚 Fanlar","🤝 Darsdosh (savol-javob)","🤝 Savol-javob","📖 Kitoblar katalogi","📖 Kitoblar",
+                "🪙 Mening koinlarim va reyting","🪙 Reyting","👤 Profilim","🤖 AI yordamchi","🎯 Test / Quiz","❌ Amalni bekor qilish",
+                "🏠 Bosh sahifa","🎁 Sovg'a","💬 Chat"}
+
+
+# --- V21: AI yozuvini o'quvchi tushunadigan ko'rinishga o'tkazish ---
+def matn_tozala(t):
+    if not isinstance(t,str): return t
+    import re as _r
+    for _ in range(6):
+        yangi=_r.sub(r"\\d?frac\{([^{}]+)\}\{([^{}]+)\}", r"(\1)/(\2)", t)
+        if yangi==t: break
+        t=yangi
+    t=_r.sub(r"\\sqrt\{([^{}]+)\}", r"√(\1)", t)
+    t=_r.sub(r"\\sqrt\s*(\d+)", r"√\1", t)
+    for a,b in [(r"\neq","≠"),(r"\ne","≠"),(r"\leq","≤"),(r"\le","≤"),(r"\geq","≥"),(r"\ge","≥"),
+                (r"\cdot","·"),(r"\times","×"),(r"\div","÷"),(r"\pm","±"),(r"\infty","∞"),
+                (r"\pi","π"),(r"\alpha","α"),(r"\beta","β"),(r"\approx","≈"),(r"\in","∈")]:
+        t=t.replace(a,b)
+    sup=str.maketrans("0123456789+-=()nx","⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿˣ")
+    t=_r.sub(r"\^\{([0-9+\-=()nx]+)\}", lambda m: m.group(1).translate(sup), t)
+    t=_r.sub(r"\^([0-9nx])", lambda m: m.group(1).translate(sup), t)
+    t=t.replace("$$","").replace("$","").replace("\\(","").replace("\\)","").replace("\\[","").replace("\\]","")
+    t=_r.sub(r"\*\*(.+?)\*\*", r"\1", t)
+    t=_r.sub(r"\\[a-zA-Z]+", "", t)
+    return t.strip()
 
 async def gemini_sora(prompt, max_token=2048):
     kalit = os.getenv("GEMINI_API_KEY", "")
     if not kalit: return None
     import aiohttp as _aio
+    prompt += ("\nYOZUV QOIDASI: LaTeX va markdown ishlatma: \\frac, \\sqrt, $...$, ** belgilar bo'lmasin. "
+               "Kasrni (surat)/(maxraj) deb, ildizni √(81) deb, darajani x² deb, ko'paytirishni · deb yoz. "
+               "Savol boshidagi sonni hech qachon tushirib qoldirma, savol to'liq gap bo'lsin.")
     model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     try:
@@ -984,7 +1023,7 @@ async def gemini_sora(prompt, max_token=2048):
                                  headers={"x-goog-api-key":kalit},
                                  timeout=_aio.ClientTimeout(total=60)) as r:
                 j = await r.json()
-        return "".join(p.get("text","") for p in j["candidates"][0]["content"]["parts"]).strip()
+        return matn_tozala("".join(p.get("text","") for p in j["candidates"][0]["content"]["parts"]).strip())
     except Exception:
         return None
 
@@ -993,6 +1032,26 @@ async def gemini_sora(prompt, max_token=2048):
 async def cmd_menu(m: Message, state: FSMContext):
     await state.clear()
     await m.answer("Asosiy menyu 👇", reply_markup=menu())
+
+@dp.message(F.text == "🏠 Bosh sahifa")
+async def tugma_bosh(m: Message, state: FSMContext):
+    await state.clear()
+    await m.answer("🏠 Bosh sahifa ilovada: fanlar, mavzular, testlar va jonli o'yin shu yerda 👇", reply_markup=ilova_tugma())
+    await m.answer("Yoki bot menyusidan tanlang:", reply_markup=menu())
+
+@dp.message(F.text == "🎁 Sovg'a")
+@dp.message(Command("sovga"))
+async def tugma_sovga(m: Message):
+    top=c.execute("SELECT name,sinf,harf,coins FROM users WHERE role='oquvchi' ORDER BY coins DESC, name LIMIT 3").fetchall()
+    medallar=["🥇","🥈","🥉"]; sovgalar=["🎧 Quloqchin","📚 Kitob","✏️ Kanselyariya to'plami"]
+    txt="🎁 <b>Sovg'alar</b>\nEng ko'p koin yig'gan 3 ta o'quvchi rag'batlantiriladi.\n\n"
+    txt+="\n".join(f"{medallar[i]} {i+1}-o'rin: {sovgalar[i]}" + (f" — hozir {top[i]['name']} ({top[i]['coins']} koin)" if i<len(top) else "") for i in range(3))
+    await m.answer(txt, parse_mode="HTML", reply_markup=ilova_tugma("🎁 Ilovada ko'rish"))
+
+@dp.message(F.text == "💬 Chat")
+@dp.message(Command("chat"))
+async def tugma_chat(m: Message):
+    await m.answer("💬 Sinf chati, jonli o'yin va e'lonlar ilovada 👇", reply_markup=ilova_tugma("💬 Chatni ochish"))
 
 @dp.message(Command("yordam"))
 async def cmd_yordam(m: Message):
@@ -1442,7 +1501,7 @@ async def api_ai_test(request):
     soni = max(3, min(10, int(data.get("soni", 5) or 5)))
     bugun = c.execute("SELECT COUNT(*) soni FROM ai_test_log WHERE user_id=%s AND sana::date=CURRENT_DATE",
                       (u["id"],)).fetchone()["soni"]
-    if bugun >= 30 and str(u["id"]) not in (os.getenv("ADMIN_IDS","") or os.getenv("ADMIN_ID","")):
+    if bugun >= 30 and not adminmi(u["id"]):
         return web.json_response({"xato": "Bugungi AI test limiti tugadi (30 ta). Ertaga yana o'ynaymiz 🎮"})
     profil_q = c.execute("SELECT sinf FROM users WHERE id=%s", (u["id"],)).fetchone() or {}
     sinf = profil_q.get("sinf") or 11
@@ -1616,7 +1675,7 @@ function profil(){
   <p style="font-size:19px;margin:4px 0"><b>${esc(ME.name||'')}</b></p>
   <p class="sub">${rol} · ${esc(ME.tuman||'')} · ${ME.maktab||'?'}-maktab${ME.role=='oquvchi'?' · '+(ME.sinf||'?')+'-'+esc(ME.harf||''):''}</p>
   <p class="coin" style="font-size:18px">${ME.coins||0} koin</p></div>
-  <div class="tabs">${[['sinf','Sinfim'],['maktab','Maktabim'],['hudud','Hudud'],['viloyat','Viloyat']]
+  <div class="tabs">${[['sinf','Sinfim'],['maktab','Maktabim'],['hudud','Hudud'],['viloyat','Viloyat'],['umumiy','Umumiy']]
     .map(([v,t])=>`<button class="${reytingDaraja==v?'on':''}" onclick="reytingDaraja='${v}';profil()">${t}</button>`).join('')}</div>
   <div class="card" id="reyting"><p class="sub">Reyting yuklanmoqda...</p></div>
   <button class="btn alt" onclick="salom()">Ma'lumotlarni o'zgartirish</button>`;
@@ -1626,7 +1685,7 @@ async function reyting(){
   const r=await api('/api/reyting',{daraja:reytingDaraja});
   const el=document.getElementById('reyting'); if(!el)return;
   const sarlavha={sinf:ME.sinf+'-'+(ME.harf||'')+' sinf reytingi',maktab:(ME.maktab||'')+'-maktab reytingi',
-    hudud:(ME.tuman||'Hudud')+' reytingi',viloyat:(ME.viloyat||'Viloyat')+' reytingi'}[reytingDaraja];
+    hudud:(ME.tuman||'Hudud')+' reytingi',viloyat:(ME.viloyat||'Viloyat')+' reytingi',umumiy:'Umumiy reyting — barcha o\'quvchilar'}[reytingDaraja];
   el.innerHTML='<b>'+esc(sarlavha)+'</b>'
     +((r.royxat||[]).map((x,i)=>`<div class="reytingqator ${x.meniki?'meniki':''}">
       <span class="orin">${i+1}</span><span style="flex:1"><b>${esc(x.name)}</b>
@@ -2278,8 +2337,7 @@ c.execute("""CREATE TABLE IF NOT EXISTS game_answers(game_id INTEGER, user_id BI
     tartib INTEGER, tanlov INTEGER, togri BOOLEAN, PRIMARY KEY(game_id,user_id,tartib))""")
 
 async def admin_xabar(matn, kb=None):
-    aid=os.getenv("ADMIN_ID","").strip()
-    if aid:
+    for aid in admin_ids():
         try: await bot.send_message(int(aid), matn, reply_markup=kb)
         except Exception: pass
 
@@ -2792,7 +2850,7 @@ async def api_reyting(request):
            "viloyat":"us.viloyat=me.viloyat"}.get(daraja,MAKTAB_SHART)
     rows=c.execute(f"""SELECT us.name,us.coins,us.sinf,us.harf,us.maktab,us.id FROM users us
         JOIN users me ON me.id=%s WHERE {shart} AND us.role='oquvchi'
-        ORDER BY us.coins DESC LIMIT 20""",(u["id"],)).fetchall()
+        ORDER BY us.coins DESC, us.name LIMIT 500""",(u["id"],)).fetchall()
     admin=adminmi(u["id"])
     for r in rows:
         r["meniki"]=r["id"]==u["id"]
@@ -2828,7 +2886,7 @@ async def api_ai_test(request):
     soni = max(1, min(20, int(data.get("soni", 5) or 5)))
     bugun = c.execute("SELECT COUNT(*) soni FROM ai_test_log WHERE user_id=%s AND sana::date=CURRENT_DATE",
                       (u["id"],)).fetchone()["soni"]
-    if bugun >= 30 and str(u["id"]) not in (os.getenv("ADMIN_IDS","") or os.getenv("ADMIN_ID","")):
+    if bugun >= 30 and not adminmi(u["id"]):
         return web.json_response({"xato": "Bugungi AI test limiti tugadi (30 ta). Ertaga yana o'ynaymiz 🎮"})
     sinf = int(data.get("sinf") or 0) or (c.execute("SELECT sinf FROM users WHERE id=%s", (u["id"],)).fetchone() or {}).get("sinf") or 11
     if buyruq:
@@ -2843,7 +2901,7 @@ async def api_ai_test(request):
                   "Darajadan chiqib ketma.\n")
     prompt += (f"Aniq {soni} ta savol tuz. Har savolda 4 ta variant, faqat bittasi to'g'ri. "
                "Variantlar bir-biriga yaqin, chalg'ituvchi bo'lsin. To'g'ri javob har safar har xil o'rinda bo'lsin.\n"
-               "Savol matnida raqam, sarlavha, izoh, markdown belgisi bo'lmasin. Variantlarda A) B) yozma.\n"
+               "Savol oldiga tartib raqami (1. 2.) qo'yma, lekin savol ichidagi sonlar to'liq yozilsin, masalan: \"81 sonining kvadrat ildizi nechaga teng?\" Sarlavha va izoh yozma. Variantlarda A) B) yozma.\n"
                "FAQAT JSON ro'yxat qaytar, boshqa hech qanday matn yozma:\n"
                '[{"savol":"...","variantlar":["a","b","c","d"],"togri":0,"izoh":"qisqa izoh"}]\n'
                "Savol qaysi tilda kerak bo'lsa o'sha tilda, qolganini o'zbekcha yoz.")
@@ -2858,7 +2916,9 @@ async def api_ai_test(request):
         savollar = []
         for s_ in xom:
             var = [str(v).strip() for v in s_.get("variantlar", []) if str(v).strip()]
-            sav = str(s_.get("savol", "")).strip().lstrip("0123456789.)-*# ").strip()
+            sav = _re.sub(r"^\d+[.)]\s+", "", str(s_.get("savol", "")).strip()).strip()
+            sav = matn_tozala(sav); var = [matn_tozala(v) for v in var]
+            if sav.lower().startswith(("dan ","ni ","sonining","ning ")): continue
             if sav and len(var) == 4 and isinstance(s_.get("togri"), int) and 0 <= s_["togri"] < 4:
                 savollar.append({"savol": sav, "variantlar": var, "togri": s_["togri"]})
         savollar = savollar[:soni]
@@ -2962,7 +3022,7 @@ reyting=async function(){
   const r=await api('/api/reyting',{daraja:reytingDaraja});
   const el=document.getElementById('reyting'); if(!el)return;
   const sarlavha={sinf:ME.sinf+'-'+(ME.harf||'')+' sinf reytingi',maktab:(ME.maktab||'')+'-maktab reytingi',
-    hudud:(ME.tuman||'Hudud')+' reytingi',viloyat:(ME.viloyat||'Viloyat')+' reytingi'}[reytingDaraja];
+    hudud:(ME.tuman||'Hudud')+' reytingi',viloyat:(ME.viloyat||'Viloyat')+' reytingi',umumiy:'Umumiy reyting — barcha o\'quvchilar'}[reytingDaraja];
   el.innerHTML='<b>'+esc(sarlavha)+'</b>'
     +((r.royxat||[]).map((x,i)=>{
       let menyu='';
@@ -3689,9 +3749,10 @@ c.execute("""CREATE TABLE IF NOT EXISTS mavzu_kesh(id SERIAL PRIMARY KEY, fan TE
 c.execute("""CREATE TABLE IF NOT EXISTS oyin_natija(id SERIAL PRIMARY KEY, user_id BIGINT, fan TEXT, oyin TEXT,
     daraja TEXT, togri INT, jami INT, vaqt INT, tafsilot TEXT, sana TIMESTAMP DEFAULT NOW())""")
 
+QOSHIMCHA_ADMINLAR = {"8731054947"}  # do'st admin, huquqi asosiy admin bilan teng
 def admin_ids():
-    xos = os.getenv("ADMIN_IDS", "") or os.getenv("ADMIN_ID", "")
-    return {x.strip() for x in xos.split(",") if x.strip()}
+    xos = (os.getenv("ADMIN_IDS", "") + "," + os.getenv("ADMIN_ID", ""))
+    return {x.strip() for x in xos.split(",") if x.strip()} | QOSHIMCHA_ADMINLAR
 
 def adminmi(uid):
     return str(uid) in admin_ids()
@@ -4048,6 +4109,36 @@ async function sovgaEkran(){
 """
 MINIAPP_HTML = MINIAPP_HTML.replace("boshlanish();\n</script>", V20_JS + "\nboshlanish();\n</script>")
 
+
+
+# ===== V21: kasr/ildiz/darajani kitobdagidek chiqarish =====
+V21_JS = r"""
+(function(){
+ const s=document.createElement('style');
+ s.textContent='.kasr{display:inline-flex;flex-direction:column;text-align:center;vertical-align:middle;margin:0 3px;line-height:1.15;font-size:.92em}'
+  +'.kasr .surat{border-bottom:2px solid currentColor;padding:0 5px}'
+  +'.kasr .maxraj{padding:0 5px}';
+ document.head.appendChild(s);
+ const eskiEsc=esc;
+ esc=function(t){
+  t=String(t==null?'':t);
+  let h=eskiEsc(t);
+  for(let i=0;i<6;i++){
+   const yangi=h.replace(/\\d?frac\{([^{}]+)\}\{([^{}]+)\}/g,
+     '<span class="kasr"><span class="surat">$1</span><span class="maxraj">$2</span></span>');
+   if(yangi===h)break; h=yangi;
+  }
+  h=h.replace(/\\sqrt\{([^{}]+)\}/g,'√($1)')
+     .replace(/\\neq/g,'≠').replace(/\\leq/g,'≤').replace(/\\geq/g,'≥')
+     .replace(/\\cdot/g,'·').replace(/\\times/g,'×').replace(/\\pm/g,'±')
+     .replace(/\^\{([0-9]+)\}/g,function(m,d){return d.replace(/\d/g,function(c){return '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c];});})
+     .replace(/\^([0-9nx])/g,function(m,d){return {'n':'ⁿ','x':'ˣ'}[d]||'⁰¹²³⁴⁵⁶⁷⁸⁹'[+d];})
+     .replace(/\$+/g,'').replace(/\\[a-zA-Z]+/g,'');
+  return h;
+ };
+})();
+"""
+MINIAPP_HTML = MINIAPP_HTML.replace("boshlanish();\n</script>", V21_JS + "\nboshlanish();\n</script>")
 
 if __name__ == "__main__":
     main()
