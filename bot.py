@@ -1866,7 +1866,7 @@ function oyChiz(){
    +sinflar.map(h=>`<button class="btn alt ${oyTanlov.harf==h?'sel':''}" onclick="oyTanlov.harf='${h}';oyChiz()">${h}</button>`).join('');
   const darajaEl=document.getElementById('oydaraja');
   if(darajaEl)darajaEl.innerHTML=['Oson',"O'rta",'Qiyin'].map(d=>
-    `<button class="btn alt ${oyTanlov.daraja==d?'sel':''}" onclick="oyTanlov.daraja='${d}';oyChiz()">${d}</button>`).join('');
+    `<button class="btn alt ${oyTanlov.daraja==d?'sel':''}" onclick="oyTanlov.daraja='${d.replace(/'/g,"\\'")}';oyChiz()">${d}</button>`).join('');
   document.getElementById('oyvaqt').innerHTML=[10,20,30,60].map(v=>
     `<button class="btn alt ${oyTanlov.vaqt==v?'sel':''}" onclick="oyTanlov.vaqt=${v};oyChiz()">${v} soniya</button>`).join('');
   const el=document.getElementById('oysavollar');
@@ -3909,21 +3909,6 @@ async def api_admin(request):
 V19_JS = r"""
 // ===== V19 =====
 const FANLAR19=["Matematika","Ona tili","Adabiyot","Ingliz tili","Rus tili","Tarix","Geografiya","Biologiya","Fizika","Kimyo","Informatika"];
-const FAN_RASM19={
- "Matematika":"https://images.unsplash.com/photo-1509228468518-180dd4864904?w=600&q=60&auto=format&fit=crop",
- "Ona tili":"https://images.unsplash.com/photo-1455390582262-044cdead277a?w=600&q=60&auto=format&fit=crop",
- "Adabiyot":"https://images.unsplash.com/photo-1512820790803-83ca734da794?w=600&q=60&auto=format&fit=crop",
- "Ingliz tili":"https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?w=600&q=60&auto=format&fit=crop",
- "Rus tili":"https://images.unsplash.com/photo-1513326738677-b964603b136d?w=600&q=60&auto=format&fit=crop",
- "Tarix":"https://images.unsplash.com/photo-1564769625392-651b2c75f7e9?w=600&q=60&auto=format&fit=crop",
- "Geografiya":"https://images.unsplash.com/photo-1524661136-423995f22d0b?w=600&q=60&auto=format&fit=crop",
- "Biologiya":"https://images.unsplash.com/photo-1501004318641-b39e6451bec6?w=600&q=60&auto=format&fit=crop",
- "Fizika":"https://images.unsplash.com/photo-1507413245164-6160d8298b31?w=600&q=60&auto=format&fit=crop",
- "Kimyo":"https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?w=600&q=60&auto=format&fit=crop",
- "Informatika":"https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=600&q=60&auto=format&fit=crop"};
-function fanTile19(f,fn){const r=FAN_RASM19[f];
- const fon=r?" style=\"background-image:linear-gradient(rgba(10,10,40,.45),rgba(10,10,40,.55)),url('"+r+"');background-size:cover;background-position:center;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.7)\"":"";
- return "<button class=tile"+fon+" onclick=\""+fn+"('"+f+"')\"><b>"+f+"</b></button>";}
 const REJIM19={tiklash:"Mavzuni tiklash",qadam:"Qadam-baqadam",fakt:"Tezkor faktlar",test:"Test bilan sinash"};
 let rejim19=null, fan19=null;
 const _eskiBosh19=bosh;
@@ -3934,7 +3919,7 @@ bosh=async function(){await _eskiBosh19();
 };
 function rejimBoshla(r){rejim19=r;fan19=null;
   E.innerHTML="<h2>"+REJIM19[r]+"</h2><p class=sub>Fan tanlang</p><div class=grid>"+
-   FANLAR19.map(f=>fanTile19(f,"fanTanla19")).join("")+"</div>";
+   FANLAR19.map(f=>"<button class=tile onclick=\"fanTanla19('"+f+"')\"><b>"+f+"</b></button>").join("")+"</div>";
   window.scrollTo(0,0);
 }
 async function fanTanla19(f){fan19=f;
@@ -3978,7 +3963,7 @@ function testJavob19(btn,i){const s=window._test19[window._testI];
 let oyin19={fan:null,oyin:null,daraja:null,savollar:[],i:0,togri:0,boshlandi:0,taymer:null,tafsilot:[]};
 oyinlar=function(){oyin19={fan:null,oyin:null,daraja:null,savollar:[],i:0,togri:0,boshlandi:0,taymer:null,tafsilot:[]};
   E.innerHTML="<h2>O'yinlar</h2><p class=sub>Fan tanlang</p><div class=grid>"+
-   FANLAR19.map(f=>fanTile19(f,"oyinFan19")).join("")+"</div>";};
+   FANLAR19.map(f=>"<button class=tile onclick=\"oyinFan19('"+f+"')\"><b>"+f+"</b></button>").join("")+"</div>";};
 function oyinFan19(f){oyin19.fan=f;const turlar=(typeof OYINLAR!=="undefined"&&OYINLAR[f])?OYINLAR[f]:["Oddiy test","Tez javob","Mantiq"];
   E.innerHTML="<h2>"+f+"</h2><p class=sub>O'yin turini tanlang</p>"+
    turlar.map(t=>"<button class=\"btn alt\" onclick=\"oyinTur19('"+t.replace(/'/g,"")+"')\">"+t+"</button>").join("");}
@@ -4154,6 +4139,72 @@ V21_JS = r"""
 })();
 """
 MINIAPP_HTML = MINIAPP_HTML.replace("boshlanish();\n</script>", V21_JS + "\nboshlanish();\n</script>")
+
+# ===== V22: O'rta daraja tuzatishi + fan rasmlari + bo'lim fonlari + dizayn =====
+V22_JS = r"""
+(function(){
+ const st=document.createElement("style");
+ st.textContent=
+  "body{transition:background .4s}"+
+  ".card{background:rgba(255,255,255,.92)!important;border-radius:18px!important;box-shadow:0 4px 18px rgba(30,30,80,.10);backdrop-filter:blur(4px)}"+
+  ".tile{min-height:86px;border-radius:18px!important;box-shadow:0 6px 16px rgba(30,30,80,.18);font-size:17px}"+
+  ".tile:active{transform:scale(.97)}"+
+  "h2{letter-spacing:.2px}"+
+  "#nav{background:rgba(255,255,255,.92)!important;backdrop-filter:blur(8px);box-shadow:0 -4px 18px rgba(30,30,80,.10)}"+
+  ".btn{border-radius:14px!important}";
+ document.head.appendChild(st);
+ const U=function(id){return "https://images.unsplash.com/"+id+"?w=900&q=60&auto=format&fit=crop";};
+ const FON22={
+  bosh:U("photo-1503676260728-1c00da094a0b"),
+  kitoblar:U("photo-1507842217343-583bb7270b66"),
+  sovga:U("photo-1549465220-1a8b9238cd48"),
+  chat:U("photo-1522202176988-66273c2fd55f"),
+  ai:U("photo-1677442136019-21780ecad995"),
+  profil:U("photo-1434030216411-0b793f4b4173"),
+  reyting:U("photo-1461896836934-ffe607ba8211"),
+  oyin:U("photo-1511512578047-dfb367046420"),
+  rejim:U("photo-1456513080510-7bf3a84b82f8")};
+ window.fon22=function(k){const r=FON22[k];if(!r)return;
+  document.body.style.background="linear-gradient(rgba(244,246,255,.86),rgba(244,246,255,.93)),url('"+r+"') center/cover fixed";};
+ function orash22(nom,kalit){const eski=window[nom];if(typeof eski!=="function")return;
+  window[nom]=function(){fon22(kalit);return eski.apply(this,arguments);};}
+ orash22("bosh","bosh");orash22("kitoblar","kitoblar");orash22("sovgaEkran","sovga");
+ orash22("chatMenyu","chat");orash22("sinfChat","chat");orash22("aiMenyu","ai");
+ orash22("aiChat","ai");orash22("profil","profil");orash22("reyting","reyting");
+ // --- Fan tugmalari: fonida rasm ---
+ const FAN_RASM22={
+  "Matematika":U("photo-1509228468518-180dd4864904"),
+  "Ona tili":U("photo-1455390582262-044cdead277a"),
+  "Adabiyot":U("photo-1512820790803-83ca734da794"),
+  "Ingliz tili":U("photo-1513635269975-59663e0ac1ad"),
+  "Rus tili":U("photo-1513326738677-b964603b136d"),
+  "Tarix":U("photo-1564769625392-651b2c75f7e9"),
+  "Geografiya":U("photo-1524661136-423995f22d0b"),
+  "Biologiya":U("photo-1501004318641-b39e6451bec6"),
+  "Fizika":U("photo-1507413245164-6160d8298b31"),
+  "Kimyo":U("photo-1532187863486-abf9dbad1b69"),
+  "Informatika":U("photo-1461749280684-dccba630e2f6")};
+ window.fanTile22=function(f,fn){const r=FAN_RASM22[f];
+  const fon=r?" style=\"background-image:linear-gradient(rgba(10,10,40,.42),rgba(10,10,40,.58)),url('"+r+"');background-size:cover;background-position:center;color:#fff;text-shadow:0 1px 5px rgba(0,0,0,.8)\"":"";
+  return "<button class=tile"+fon+" onclick=\""+fn+"('"+f+"')\"><b>"+f+"</b></button>";};
+ rejimBoshla=function(r){fon22("rejim");rejim19=r;fan19=null;
+  E.innerHTML="<h2>"+REJIM19[r]+"</h2><p class=sub>Fan tanlang</p><div class=grid>"+
+   FANLAR19.map(function(f){return fanTile22(f,"fanTanla19");}).join("")+"</div>";
+  window.scrollTo(0,0);};
+ oyinlar=function(){fon22("oyin");
+  oyin19={fan:null,oyin:null,daraja:null,savollar:[],i:0,togri:0,boshlandi:0,taymer:null,tafsilot:[]};
+  E.innerHTML="<h2>O'yinlar</h2><p class=sub>Fan tanlang</p><div class=grid>"+
+   FANLAR19.map(function(f){return fanTile22(f,"oyinFan19");}).join("")+"</div>";
+  window.scrollTo(0,0);};
+ // --- O'rta daraja: tutuq belgisi tugmani buzmasligi uchun raqam bilan ---
+ const DARAJA22=[["Oson","Hamma biladigan savollar"],["O'rta","Darslik darajasidagi savollar"],["Qiyin","O'ylantiradigan savollar"]];
+ oyinTur19=function(t){oyin19.oyin=t;
+  E.innerHTML="<h2>Daraja tanlang</h2>"+DARAJA22.map(function(d,i){
+   return "<button class=\"btn alt\" onclick=\"oyinDaraja22("+i+")\"><b>"+d[0]+"</b><br><span class=sub>"+d[1]+"</span></button>";}).join("");};
+ window.oyinDaraja22=function(i){oyinDaraja19(DARAJA22[i][0]);};
+})();
+"""
+MINIAPP_HTML = MINIAPP_HTML.replace("boshlanish();\n</script>", V22_JS + "\nboshlanish();\n</script>")
 
 if __name__ == "__main__":
     main()
