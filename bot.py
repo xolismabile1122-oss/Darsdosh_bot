@@ -3909,6 +3909,21 @@ async def api_admin(request):
 V19_JS = r"""
 // ===== V19 =====
 const FANLAR19=["Matematika","Ona tili","Adabiyot","Ingliz tili","Rus tili","Tarix","Geografiya","Biologiya","Fizika","Kimyo","Informatika"];
+const FAN_RASM19={
+ "Matematika":"https://images.unsplash.com/photo-1509228468518-180dd4864904?w=600&q=60&auto=format&fit=crop",
+ "Ona tili":"https://images.unsplash.com/photo-1455390582262-044cdead277a?w=600&q=60&auto=format&fit=crop",
+ "Adabiyot":"https://images.unsplash.com/photo-1512820790803-83ca734da794?w=600&q=60&auto=format&fit=crop",
+ "Ingliz tili":"https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?w=600&q=60&auto=format&fit=crop",
+ "Rus tili":"https://images.unsplash.com/photo-1513326738677-b964603b136d?w=600&q=60&auto=format&fit=crop",
+ "Tarix":"https://images.unsplash.com/photo-1564769625392-651b2c75f7e9?w=600&q=60&auto=format&fit=crop",
+ "Geografiya":"https://images.unsplash.com/photo-1524661136-423995f22d0b?w=600&q=60&auto=format&fit=crop",
+ "Biologiya":"https://images.unsplash.com/photo-1501004318641-b39e6451bec6?w=600&q=60&auto=format&fit=crop",
+ "Fizika":"https://images.unsplash.com/photo-1507413245164-6160d8298b31?w=600&q=60&auto=format&fit=crop",
+ "Kimyo":"https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?w=600&q=60&auto=format&fit=crop",
+ "Informatika":"https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=600&q=60&auto=format&fit=crop"};
+function fanTile19(f,fn){const r=FAN_RASM19[f];
+ const fon=r?" style=\"background-image:linear-gradient(rgba(10,10,40,.45),rgba(10,10,40,.55)),url('"+r+"');background-size:cover;background-position:center;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.7)\"":"";
+ return "<button class=tile"+fon+" onclick=\""+fn+"('"+f+"')\"><b>"+f+"</b></button>";}
 const REJIM19={tiklash:"Mavzuni tiklash",qadam:"Qadam-baqadam",fakt:"Tezkor faktlar",test:"Test bilan sinash"};
 let rejim19=null, fan19=null;
 const _eskiBosh19=bosh;
@@ -3919,7 +3934,7 @@ bosh=async function(){await _eskiBosh19();
 };
 function rejimBoshla(r){rejim19=r;fan19=null;
   E.innerHTML="<h2>"+REJIM19[r]+"</h2><p class=sub>Fan tanlang</p><div class=grid>"+
-   FANLAR19.map(f=>"<button class=tile onclick=\"fanTanla19('"+f+"')\"><b>"+f+"</b></button>").join("")+"</div>";
+   FANLAR19.map(f=>fanTile19(f,"fanTanla19")).join("")+"</div>";
   window.scrollTo(0,0);
 }
 async function fanTanla19(f){fan19=f;
@@ -3963,7 +3978,7 @@ function testJavob19(btn,i){const s=window._test19[window._testI];
 let oyin19={fan:null,oyin:null,daraja:null,savollar:[],i:0,togri:0,boshlandi:0,taymer:null,tafsilot:[]};
 oyinlar=function(){oyin19={fan:null,oyin:null,daraja:null,savollar:[],i:0,togri:0,boshlandi:0,taymer:null,tafsilot:[]};
   E.innerHTML="<h2>O'yinlar</h2><p class=sub>Fan tanlang</p><div class=grid>"+
-   FANLAR19.map(f=>"<button class=tile onclick=\"oyinFan19('"+f+"')\"><b>"+f+"</b></button>").join("")+"</div>";};
+   FANLAR19.map(f=>fanTile19(f,"oyinFan19")).join("")+"</div>";};
 function oyinFan19(f){oyin19.fan=f;const turlar=(typeof OYINLAR!=="undefined"&&OYINLAR[f])?OYINLAR[f]:["Oddiy test","Tez javob","Mantiq"];
   E.innerHTML="<h2>"+f+"</h2><p class=sub>O'yin turini tanlang</p>"+
    turlar.map(t=>"<button class=\"btn alt\" onclick=\"oyinTur19('"+t.replace(/'/g,"")+"')\">"+t+"</button>").join("");}
